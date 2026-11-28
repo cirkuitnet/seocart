@@ -112,19 +112,19 @@ final class SendMessageTest extends NotificationTestCase {
 	}
 
 	/**
-	 * Tests that a run whose lease another claim took changes nothing when it closes: the message the second run sent stays sent.
+	 * Tests that a run whose lease another claim took changes nothing when it closes, while the second run still holds the message, and that the second run then closes it.
 	 *
 	 * @since 0.2.0
 	 */
 	public function test_a_run_whose_lease_was_taken_changes_nothing_when_it_closes(): void {
-		$id     = $this->queuedMessage( MessageCatalogue::ORDER_RECEIVED );
-		$second = new ScriptedMailer();
-		$first  = new ScriptedMailer(
+		$id    = $this->queuedMessage( MessageCatalogue::ORDER_RECEIVED );
+		$log   = new MysqlMessageLog( $this->db );
+		$first = new ScriptedMailer(
 			MailOutcome::REFUSED,
-			function () use ( $id, $second ): void {
-				// The first run's lease lapses while it waits on its transport, and a second run takes the message.
+			function () use ( $id, $log ): void {
+				// The first run's lease lapses while it waits on its transport, and a second run claims the message and is still sending it.
 				$this->db->execute( 'UPDATE %i SET claimed_at = UTC_TIMESTAMP(6) - INTERVAL 901 SECOND WHERE id = %d', $this->db->table( NotificationTables::LOG ), $id );
-				$this->assertNull( $this->senderWith( $second )->handle( array( 'id' => $id ) ) );
+				$this->assertTrue( $log->claim( $id ), 'A second run takes the lapsed lease.' );
 			}
 		);
 
@@ -132,8 +132,55 @@ final class SendMessageTest extends NotificationTestCase {
 
 		$row = $this->row( $id );
 
-		$this->assertSame( array( 'sent', 2, null ), array( $row['status'], (int) $row['attempts'], $row['error_code'] ), 'The stale run\'s close changed nothing.' );
-		$this->assertCount( 1, $second->sent );
+		$this->assertSame( array( 'sending', 2, null ), array( $row['status'], (int) $row['attempts'], $row['error_code'] ), 'The stale run\'s close changed nothing: the second run still holds the message.' );
+		$this->assertTrue( $log->closeSent( $id, 2 ), 'The second run closes its own attempt.' );
+		$this->assertSame( 'sent', $this->row( $id )['status'] );
+	}
+
+	/**
+	 * Tests that each close of an attempt whose lease another claim took changes nothing.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @dataProvider provide_closes
+	 *
+	 * @param string $close The close.
+	 */
+	public function test_each_close_of_a_taken_attempt_changes_nothing( string $close ): void {
+		$id  = $this->queuedMessage( MessageCatalogue::ORDER_RECEIVED );
+		$log = new MysqlMessageLog( $this->db );
+
+		$this->assertTrue( $log->claim( $id ) );
+		$this->db->execute( 'UPDATE %i SET claimed_at = UTC_TIMESTAMP(6) - INTERVAL 901 SECOND WHERE id = %d', $this->db->table( NotificationTables::LOG ), $id );
+		$this->assertTrue( $log->claim( $id ), 'A second run takes the lapsed lease.' );
+
+		$closed = match ( $close ) {
+			'sent'       => $log->closeSent( $id, 1 ),
+			'refused'    => $log->closeRefused( $id, 1, 'transport_refused' ),
+			'ended'      => $log->closeEnded( $id, 1, 'failed', 'transport_refused' ),
+			'given back' => $log->giveBack( $id, 1 ),
+		};
+
+		$row = $this->row( $id );
+
+		$this->assertFalse( $closed, 'The close of attempt 1 finds no row.' );
+		$this->assertSame( array( 'sending', 2, null, null ), array( $row['status'], (int) $row['attempts'], $row['error_code'], $row['sent_at'] ), 'The second run still holds the message, unchanged.' );
+	}
+
+	/**
+	 * Provides the four closes of an attempt.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @return array<string, array{0: string}> The closes.
+	 */
+	public static function provide_closes(): array {
+		return array(
+			'sent'       => array( 'sent' ),
+			'refused'    => array( 'refused' ),
+			'ended'      => array( 'ended' ),
+			'given back' => array( 'given back' ),
+		);
 	}
 
 	/**

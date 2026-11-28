@@ -27,10 +27,12 @@ use SEOCart\Notification\Infrastructure\NotificationTables;
 use SEOCart\Tests\Support\Notification\NotificationTestCase;
 
 /**
- * Five messages, each in a state of its own, and one run of the sweep.
+ * Seven messages, each in a state of its own, and one run of the sweep.
  *
  * Planted violations, each shown red and removed:
  *
+ * - write the sweep's lapsed-lease read without its status (MysqlMessageLog::LEASE_LAPSED,
+ *   `WHERE claimed_at < …`): the message sent hours ago is woken;
  * - remove the first clause of the sweep (MysqlMessageLog::NEVER_TAKEN from toWake()): the message
  *   whose job was never queued is never woken;
  * - remove the stamp of `claimed_at` by a put-off run (MysqlMessageLog::PUT_OFF): a message put off
@@ -55,11 +57,13 @@ final class RecoverMessagesTest extends NotificationTestCase {
 		$waiting    = $this->recorded( $log, 'outbox:4' );
 		$queued     = $this->kernel->get( Notifications::class )->queue( MessageCatalogue::all()[0], new MessageSubject( 42 ), 'outbox:5', $this->databaseNow(), null );
 		$fresh      = $this->recorded( $log, 'outbox:6' );
+		$sent       = $this->recorded( $log, 'outbox:7' );
 
 		$this->db->execute( 'UPDATE %i SET created_at = UTC_TIMESTAMP(6) - INTERVAL 2 HOUR, expires_at = UTC_TIMESTAMP(6) + INTERVAL 3 DAY', $table );
 		$this->db->execute( 'UPDATE %i SET created_at = UTC_TIMESTAMP(6) - INTERVAL 1 MINUTE WHERE id = %d', $table, $fresh );
 		$this->db->execute( "UPDATE %i SET status = 'sending', attempts = 1, claimed_at = UTC_TIMESTAMP(6) - INTERVAL 901 SECOND WHERE id = %d", $table, $lapsed );
 		$this->db->execute( 'UPDATE %i SET attempts = 2, claimed_at = UTC_TIMESTAMP(6) - INTERVAL 66 MINUTE WHERE id = %d', $table, $lost );
+		$this->db->execute( "UPDATE %i SET status = 'sent', attempts = 1, claimed_at = UTC_TIMESTAMP(6) - INTERVAL 2 HOUR, sent_at = UTC_TIMESTAMP(6) - INTERVAL 2 HOUR WHERE id = %d", $table, $sent );
 		// The waiting message was put off by a run of a process whose transport refused already: a run touched it a moment ago.
 		$this->kernelWithRefusedMailer()->get( SendMessage::class )->handle( array( 'id' => $waiting ) );
 
@@ -75,7 +79,7 @@ final class RecoverMessagesTest extends NotificationTestCase {
 
 		sort( $expected );
 
-		$this->assertSame( $expected, $woken, 'The sweep wakes the three that nothing wakes, keeps the waiting job single, and leaves the waiting and the fresh messages alone.' );
+		$this->assertSame( $expected, $woken, 'The sweep wakes the three that nothing wakes, keeps the waiting job single, and leaves the waiting, the fresh and the sent messages alone.' );
 
 		$lines = $this->logLines( ReportCode::Recovered->value );
 

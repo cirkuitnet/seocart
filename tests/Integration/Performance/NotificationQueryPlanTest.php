@@ -34,8 +34,10 @@ use SEOCart\Tests\Support\QueryPlan\Statement;
  *
  * Planted violations, each shown red and removed:
  *
- * - write the sweep's lapsed-lease read without its status (`WHERE claimed_at < …`): no key serves
- *   it, and the rule names it;
+ * - write doctor's count of lapsed leases without its status (MysqlMessageLog::LAPSED_COUNT,
+ *   `WHERE claimed_at < …`): no key serves it, and the rule names it. The sweep's read written so
+ *   is not one the rule names: under its `ORDER BY created_at LIMIT` the server walks the
+ *   `created_at` key and estimates no more rows than the limit, so RecoverMessagesTest catches it;
  * - add a SELECT to MysqlMessageLog that exercise() does not send: the inventory names it.
  *
  * @since 0.2.0
