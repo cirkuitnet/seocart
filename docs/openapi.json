@@ -5628,6 +5628,10 @@
                                             "type": "integer",
                                             "description": "The price of one unit with tax, for display, in minor units."
                                         },
+                                        "line_display_minor": {
+                                            "type": "integer",
+                                            "description": "The line before its discounts, on the basis display.tax_display names, in minor units: the lines' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor."
+                                        },
                                         "net_minor": {
                                             "type": "integer",
                                             "description": "The net amount of the line after discounts, in minor units."
@@ -5774,6 +5778,7 @@
                                         "base_line_subtotal_minor",
                                         "base_line_discount_minor",
                                         "unit_gross_for_display_minor",
+                                        "line_display_minor",
                                         "net_minor",
                                         "tax_minor",
                                         "gross_minor",
@@ -6101,7 +6106,55 @@
                                     "base_grand_minor"
                                 ],
                                 "additionalProperties": false,
-                                "description": "The sums of the lines and adjustments, and their twins in the base currency. The subtotal and the discount, shipping and fee totals are always net of tax, whatever basis their amounts were authored in; gross figures are the lines' and adjustments' own."
+                                "description": "The sums of the lines and adjustments, and their twins in the base currency. The subtotal and the discount, shipping and fee totals are always net of tax, whatever basis their amounts were authored in; the rows a client prints, with or without tax, are display's."
+                            },
+                            "display": {
+                                "type": "object",
+                                "properties": {
+                                    "tax_display": {
+                                        "type": "string",
+                                        "enum": [
+                                            "incl",
+                                            "excl"
+                                        ],
+                                        "description": "Whether the rows include tax: incl, each row with its tax and the total including it; excl, each row without tax and the tax a row of its own."
+                                    },
+                                    "subtotal_minor": {
+                                        "type": "integer",
+                                        "description": "The lines before their discounts, on the rows' basis, in minor units: the lines' line_display_minor added up."
+                                    },
+                                    "discount_minor": {
+                                        "type": "integer",
+                                        "description": "The discounts, on the rows' basis, in minor units: zero or less."
+                                    },
+                                    "shipping_minor": {
+                                        "type": "integer",
+                                        "description": "The shipping, on the rows' basis, in minor units."
+                                    },
+                                    "fee_minor": {
+                                        "type": "integer",
+                                        "description": "The fees, on the rows' basis, in minor units."
+                                    },
+                                    "tax_minor": {
+                                        "type": "integer",
+                                        "description": "The tax, in minor units: a row of its own when tax_display is excl, and the tax the total includes when it is incl."
+                                    },
+                                    "total_minor": {
+                                        "type": "integer",
+                                        "description": "The total, in minor units. With excl, subtotal_minor + discount_minor + shipping_minor + fee_minor + tax_minor = total_minor; with incl, subtotal_minor + discount_minor + shipping_minor + fee_minor = total_minor."
+                                    }
+                                },
+                                "required": [
+                                    "tax_display",
+                                    "subtotal_minor",
+                                    "discount_minor",
+                                    "shipping_minor",
+                                    "fee_minor",
+                                    "tax_minor",
+                                    "total_minor"
+                                ],
+                                "additionalProperties": false,
+                                "description": "The rows to print, already on the basis the totals are shown in: print them as they are, and add nothing up."
                             },
                             "amount_due_minor": {
                                 "type": "integer",
@@ -6119,6 +6172,7 @@
                             "lines",
                             "adjustments",
                             "summary",
+                            "display",
                             "amount_due_minor"
                         ],
                         "additionalProperties": false,
@@ -6147,6 +6201,7 @@
                                         "base_line_subtotal_minor": 1299,
                                         "base_line_discount_minor": 1299,
                                         "unit_gross_for_display_minor": 1299,
+                                        "line_display_minor": 1299,
                                         "net_minor": 1299,
                                         "tax_minor": 1299,
                                         "gross_minor": 1299,
@@ -6234,6 +6289,15 @@
                                     "base_net_minor": 1299,
                                     "base_tax_minor": 1299,
                                     "base_grand_minor": 1299
+                                },
+                                "display": {
+                                    "tax_display": "incl",
+                                    "subtotal_minor": 1299,
+                                    "discount_minor": -130,
+                                    "shipping_minor": 499,
+                                    "fee_minor": 0,
+                                    "tax_minor": 278,
+                                    "total_minor": 1668
                                 },
                                 "amount_due_minor": 1299
                             }
@@ -7005,6 +7069,10 @@
                                             "type": "integer",
                                             "description": "The price of one unit with tax, for display, in minor units."
                                         },
+                                        "line_display_minor": {
+                                            "type": "integer",
+                                            "description": "The line before its discounts, on the basis display.tax_display names, in minor units: the lines' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor."
+                                        },
                                         "net_minor": {
                                             "type": "integer",
                                             "description": "The net amount of the line after discounts, in minor units."
@@ -7151,6 +7219,7 @@
                                         "base_line_subtotal_minor",
                                         "base_line_discount_minor",
                                         "unit_gross_for_display_minor",
+                                        "line_display_minor",
                                         "net_minor",
                                         "tax_minor",
                                         "gross_minor",
@@ -7478,7 +7547,55 @@
                                     "base_grand_minor"
                                 ],
                                 "additionalProperties": false,
-                                "description": "The sums of the lines and adjustments, and their twins in the base currency. The subtotal and the discount, shipping and fee totals are always net of tax, whatever basis their amounts were authored in; gross figures are the lines' and adjustments' own."
+                                "description": "The sums of the lines and adjustments, and their twins in the base currency. The subtotal and the discount, shipping and fee totals are always net of tax, whatever basis their amounts were authored in; the rows a client prints, with or without tax, are display's."
+                            },
+                            "display": {
+                                "type": "object",
+                                "properties": {
+                                    "tax_display": {
+                                        "type": "string",
+                                        "enum": [
+                                            "incl",
+                                            "excl"
+                                        ],
+                                        "description": "Whether the rows include tax: incl, each row with its tax and the total including it; excl, each row without tax and the tax a row of its own."
+                                    },
+                                    "subtotal_minor": {
+                                        "type": "integer",
+                                        "description": "The lines before their discounts, on the rows' basis, in minor units: the lines' line_display_minor added up."
+                                    },
+                                    "discount_minor": {
+                                        "type": "integer",
+                                        "description": "The discounts, on the rows' basis, in minor units: zero or less."
+                                    },
+                                    "shipping_minor": {
+                                        "type": "integer",
+                                        "description": "The shipping, on the rows' basis, in minor units."
+                                    },
+                                    "fee_minor": {
+                                        "type": "integer",
+                                        "description": "The fees, on the rows' basis, in minor units."
+                                    },
+                                    "tax_minor": {
+                                        "type": "integer",
+                                        "description": "The tax, in minor units: a row of its own when tax_display is excl, and the tax the total includes when it is incl."
+                                    },
+                                    "total_minor": {
+                                        "type": "integer",
+                                        "description": "The total, in minor units. With excl, subtotal_minor + discount_minor + shipping_minor + fee_minor + tax_minor = total_minor; with incl, subtotal_minor + discount_minor + shipping_minor + fee_minor = total_minor."
+                                    }
+                                },
+                                "required": [
+                                    "tax_display",
+                                    "subtotal_minor",
+                                    "discount_minor",
+                                    "shipping_minor",
+                                    "fee_minor",
+                                    "tax_minor",
+                                    "total_minor"
+                                ],
+                                "additionalProperties": false,
+                                "description": "The rows to print, already on the basis the totals are shown in: print them as they are, and add nothing up."
                             },
                             "amount_due_minor": {
                                 "type": "integer",
@@ -7496,6 +7613,7 @@
                             "lines",
                             "adjustments",
                             "summary",
+                            "display",
                             "amount_due_minor"
                         ],
                         "additionalProperties": false,
@@ -7524,6 +7642,7 @@
                                         "base_line_subtotal_minor": 1299,
                                         "base_line_discount_minor": 1299,
                                         "unit_gross_for_display_minor": 1299,
+                                        "line_display_minor": 1299,
                                         "net_minor": 1299,
                                         "tax_minor": 1299,
                                         "gross_minor": 1299,
@@ -7611,6 +7730,15 @@
                                     "base_net_minor": 1299,
                                     "base_tax_minor": 1299,
                                     "base_grand_minor": 1299
+                                },
+                                "display": {
+                                    "tax_display": "incl",
+                                    "subtotal_minor": 1299,
+                                    "discount_minor": -130,
+                                    "shipping_minor": 499,
+                                    "fee_minor": 0,
+                                    "tax_minor": 278,
+                                    "total_minor": 1668
                                 },
                                 "amount_due_minor": 1299
                             }
@@ -9982,28 +10110,28 @@
                     },
                     "subtotal_minor": {
                         "type": "integer",
-                        "description": "The lines before discounts, in minor units.",
+                        "description": "The lines before discounts, net of tax, in minor units; the row to print is display's.",
                         "examples": [
                             1299
                         ]
                     },
                     "discount_total_minor": {
                         "type": "integer",
-                        "description": "Every discount, in minor units.",
+                        "description": "Every discount, net of tax, in minor units; the row to print is display's.",
                         "examples": [
                             1299
                         ]
                     },
                     "shipping_total_minor": {
                         "type": "integer",
-                        "description": "Shipping, in minor units.",
+                        "description": "Shipping, net of tax, in minor units; the row to print is display's.",
                         "examples": [
                             1299
                         ]
                     },
                     "fee_total_minor": {
                         "type": "integer",
-                        "description": "Every fee, in minor units.",
+                        "description": "Every fee, net of tax, in minor units; the row to print is display's.",
                         "examples": [
                             1299
                         ]
@@ -10052,6 +10180,65 @@
                         "description": "The extra days the shopper was told, when the order was placed, that bringing its items together adds to delivery; null when the order needed no transfer. It is what was told then, whatever the store says now.",
                         "examples": [
                             3
+                        ]
+                    },
+                    "display": {
+                        "type": "object",
+                        "properties": {
+                            "tax_display": {
+                                "type": "string",
+                                "enum": [
+                                    "incl",
+                                    "excl"
+                                ],
+                                "description": "Whether the rows include tax: incl, each row with its tax and the total including it; excl, each row without tax and the tax a row of its own."
+                            },
+                            "subtotal_minor": {
+                                "type": "integer",
+                                "description": "The lines before their discounts, on the rows' basis, in minor units: the lines' line_display_minor added up."
+                            },
+                            "discount_minor": {
+                                "type": "integer",
+                                "description": "The discounts, on the rows' basis, in minor units: zero or less."
+                            },
+                            "shipping_minor": {
+                                "type": "integer",
+                                "description": "The shipping, on the rows' basis, in minor units."
+                            },
+                            "fee_minor": {
+                                "type": "integer",
+                                "description": "The fees, on the rows' basis, in minor units."
+                            },
+                            "tax_minor": {
+                                "type": "integer",
+                                "description": "The tax, in minor units: a row of its own when tax_display is excl, and the tax the total includes when it is incl."
+                            },
+                            "total_minor": {
+                                "type": "integer",
+                                "description": "The total, in minor units. With excl, subtotal_minor + discount_minor + shipping_minor + fee_minor + tax_minor = total_minor; with incl, subtotal_minor + discount_minor + shipping_minor + fee_minor = total_minor."
+                            }
+                        },
+                        "required": [
+                            "tax_display",
+                            "subtotal_minor",
+                            "discount_minor",
+                            "shipping_minor",
+                            "fee_minor",
+                            "tax_minor",
+                            "total_minor"
+                        ],
+                        "additionalProperties": false,
+                        "description": "The rows to print, on the basis the order recorded when it was placed, which add up to its total: print them as they are, and add nothing up. An order placed before its rows with tax were kept is shown without tax, from the figures it keeps, each line at its net after its discounts.",
+                        "examples": [
+                            {
+                                "tax_display": "incl",
+                                "subtotal_minor": 1299,
+                                "discount_minor": -130,
+                                "shipping_minor": 499,
+                                "fee_minor": 0,
+                                "tax_minor": 278,
+                                "total_minor": 1668
+                            }
                         ]
                     },
                     "lines": {
@@ -10106,7 +10293,11 @@
                                 },
                                 "line_total_minor": {
                                     "type": "integer",
-                                    "description": "The line's total as the order shows it, in minor units."
+                                    "description": "The line after its discounts, with tax, in minor units; the figure to print is line_display_minor."
+                                },
+                                "line_display_minor": {
+                                    "type": "integer",
+                                    "description": "The line before its discounts, on the basis display.tax_display names, in minor units: the lines' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor."
                                 }
                             },
                             "required": [
@@ -10120,7 +10311,8 @@
                                 "line_subtotal_minor",
                                 "line_discount_minor",
                                 "line_tax_minor",
-                                "line_total_minor"
+                                "line_total_minor",
+                                "line_display_minor"
                             ],
                             "additionalProperties": false
                         },
@@ -10139,7 +10331,8 @@
                                     "line_subtotal_minor": 1299,
                                     "line_discount_minor": 1299,
                                     "line_tax_minor": 1299,
-                                    "line_total_minor": 1299
+                                    "line_total_minor": 1299,
+                                    "line_display_minor": 1299
                                 }
                             ]
                         ]
@@ -10160,6 +10353,7 @@
                     "paid_minor",
                     "refunded_minor",
                     "due_minor",
+                    "display",
                     "lines"
                 ]
             },
@@ -10357,28 +10551,28 @@
                     },
                     "subtotal_minor": {
                         "type": "integer",
-                        "description": "The lines before discounts, in minor units.",
+                        "description": "The lines before discounts, net of tax, in minor units; the row to print is display's.",
                         "examples": [
                             1299
                         ]
                     },
                     "discount_total_minor": {
                         "type": "integer",
-                        "description": "Every discount, in minor units.",
+                        "description": "Every discount, net of tax, in minor units; the row to print is display's.",
                         "examples": [
                             1299
                         ]
                     },
                     "shipping_total_minor": {
                         "type": "integer",
-                        "description": "Shipping, in minor units.",
+                        "description": "Shipping, net of tax, in minor units; the row to print is display's.",
                         "examples": [
                             1299
                         ]
                     },
                     "fee_total_minor": {
                         "type": "integer",
-                        "description": "Every fee, in minor units.",
+                        "description": "Every fee, net of tax, in minor units; the row to print is display's.",
                         "examples": [
                             1299
                         ]
@@ -10427,6 +10621,65 @@
                         "description": "The extra days the shopper was told, when the order was placed, that bringing its items together adds to delivery; null when the order needed no transfer. It is what was told then, whatever the store says now.",
                         "examples": [
                             3
+                        ]
+                    },
+                    "display": {
+                        "type": "object",
+                        "properties": {
+                            "tax_display": {
+                                "type": "string",
+                                "enum": [
+                                    "incl",
+                                    "excl"
+                                ],
+                                "description": "Whether the rows include tax: incl, each row with its tax and the total including it; excl, each row without tax and the tax a row of its own."
+                            },
+                            "subtotal_minor": {
+                                "type": "integer",
+                                "description": "The lines before their discounts, on the rows' basis, in minor units: the lines' line_display_minor added up."
+                            },
+                            "discount_minor": {
+                                "type": "integer",
+                                "description": "The discounts, on the rows' basis, in minor units: zero or less."
+                            },
+                            "shipping_minor": {
+                                "type": "integer",
+                                "description": "The shipping, on the rows' basis, in minor units."
+                            },
+                            "fee_minor": {
+                                "type": "integer",
+                                "description": "The fees, on the rows' basis, in minor units."
+                            },
+                            "tax_minor": {
+                                "type": "integer",
+                                "description": "The tax, in minor units: a row of its own when tax_display is excl, and the tax the total includes when it is incl."
+                            },
+                            "total_minor": {
+                                "type": "integer",
+                                "description": "The total, in minor units. With excl, subtotal_minor + discount_minor + shipping_minor + fee_minor + tax_minor = total_minor; with incl, subtotal_minor + discount_minor + shipping_minor + fee_minor = total_minor."
+                            }
+                        },
+                        "required": [
+                            "tax_display",
+                            "subtotal_minor",
+                            "discount_minor",
+                            "shipping_minor",
+                            "fee_minor",
+                            "tax_minor",
+                            "total_minor"
+                        ],
+                        "additionalProperties": false,
+                        "description": "The rows to print, on the basis the order recorded when it was placed, which add up to its total: print them as they are, and add nothing up. An order placed before its rows with tax were kept is shown without tax, from the figures it keeps, each line at its net after its discounts.",
+                        "examples": [
+                            {
+                                "tax_display": "incl",
+                                "subtotal_minor": 1299,
+                                "discount_minor": -130,
+                                "shipping_minor": 499,
+                                "fee_minor": 0,
+                                "tax_minor": 278,
+                                "total_minor": 1668
+                            }
                         ]
                     },
                     "lines": {
@@ -10481,7 +10734,11 @@
                                 },
                                 "line_total_minor": {
                                     "type": "integer",
-                                    "description": "The line's total as the order shows it, in minor units."
+                                    "description": "The line after its discounts, with tax, in minor units; the figure to print is line_display_minor."
+                                },
+                                "line_display_minor": {
+                                    "type": "integer",
+                                    "description": "The line before its discounts, on the basis display.tax_display names, in minor units: the lines' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor."
                                 }
                             },
                             "required": [
@@ -10495,7 +10752,8 @@
                                 "line_subtotal_minor",
                                 "line_discount_minor",
                                 "line_tax_minor",
-                                "line_total_minor"
+                                "line_total_minor",
+                                "line_display_minor"
                             ],
                             "additionalProperties": false
                         },
@@ -10514,7 +10772,8 @@
                                     "line_subtotal_minor": 1299,
                                     "line_discount_minor": 1299,
                                     "line_tax_minor": 1299,
-                                    "line_total_minor": 1299
+                                    "line_total_minor": 1299,
+                                    "line_display_minor": 1299
                                 }
                             ]
                         ]
@@ -10698,6 +10957,7 @@
                     "paid_minor",
                     "refunded_minor",
                     "due_minor",
+                    "display",
                     "lines",
                     "billing_address",
                     "shipping_address"

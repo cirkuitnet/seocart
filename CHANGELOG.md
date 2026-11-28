@@ -245,6 +245,10 @@ seocart jobs run` and from a short tick on admin requests; `wp seocart jobs stat
   whose add-to-cart form is on the page, when the page is first shown, and `add_to_cart` for each
   add the store accepts, onto `window.dataLayer`, with the keys `docs/data-layer.md` publishes.
   SEOCart loads no tag manager and sends the data nowhere.
+- Cart, checkout and order totals are shown with tax or without it, as the store's prices were
+  entered, and always add up: with tax, each row includes its tax and the total says how much tax
+  it includes; without tax, the tax is a row of its own. Each order keeps the way it was shown and
+  is shown that way afterwards; an order placed before this is shown without tax.
 
 ### Changed
 
