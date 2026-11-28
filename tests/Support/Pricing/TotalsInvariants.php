@@ -15,7 +15,7 @@ use SEOCart\Pricing\Domain\AmountBasis;
 use SEOCart\Pricing\Domain\Totals\AdjustmentScope;
 use SEOCart\Pricing\Domain\Totals\TaxComponent;
 use SEOCart\Pricing\Domain\Totals\Totals;
-use SEOCart\Pricing\Domain\Totals\TotalsSummary;
+use SEOCart\Pricing\Domain\Totals\TotalsLine;
 use SEOCart\Support\DisplayTotals;
 use SEOCart\Support\Money;
 use SEOCart\Support\TaxDisplay;
@@ -246,7 +246,7 @@ final class TotalsInvariants {
 			$problems[] = "summary: its subtotal basis is {$summary->subtotalBasis}, not net";
 		}
 
-		return array_merge( $problems, self::lineProblems( $totals ), self::displayProblems( $summary ) );
+		return array_merge( $problems, self::lineProblems( $totals ), self::displayProblems( $totals ) );
 	}
 
 	/**
@@ -301,19 +301,21 @@ final class TotalsInvariants {
 	}
 
 	/**
-	 * Lists each display mode whose rows cannot be built from the summary, because they do not add up to its total.
+	 * Lists each display mode whose rows and lines cannot be built from the totals, because the rows do not add up to the total or the lines to the subtotal.
 	 *
 	 * @since 0.2.0
 	 *
-	 * @param TotalsSummary $summary The summary.
+	 * @param Totals $totals The totals.
 	 * @return list<string> The refusals; none when both modes build.
 	 */
-	private static function displayProblems( TotalsSummary $summary ): array {
+	private static function displayProblems( Totals $totals ): array {
+		$summary  = $totals->summary;
+		$lines    = array_map( static fn( TotalsLine $line ): array => array( $line->beforeDiscounts->net(), $line->beforeDiscounts->gross() ), $totals->lines );
 		$problems = array();
 
 		foreach ( TaxDisplay::cases() as $mode ) {
 			try {
-				DisplayTotals::of( $mode, array( $summary->subtotal, $summary->subtotalGross ), array( $summary->discountTotal, $summary->discountTotalGross ), array( $summary->shippingTotal, $summary->shippingTotalGross ), array( $summary->feeTotal, $summary->feeTotalGross ), $summary->tax, $summary->grand );
+				DisplayTotals::of( $mode, array( $summary->subtotal, $summary->subtotalGross ), array( $summary->discountTotal, $summary->discountTotalGross ), array( $summary->shippingTotal, $summary->shippingTotalGross ), array( $summary->feeTotal, $summary->feeTotalGross ), $summary->tax, $summary->grand, $lines );
 			} catch ( \InvalidArgumentException $refused ) {
 				$problems[] = "summary: the rows shown {$mode->value} cannot be built: {$refused->getMessage()}";
 			}

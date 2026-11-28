@@ -233,8 +233,6 @@ final readonly class Totals {
 	 * @return array<string, mixed> The totals.
 	 */
 	public function toArray(): array {
-		$mode = $this->taxDisplay;
-
 		return array(
 			'currency'           => $this->currency->code(),
 			'base_currency'      => $this->baseCurrency->code(),
@@ -243,7 +241,7 @@ final readonly class Totals {
 			'cross_zone_policy'  => $this->crossZonePolicy->value,
 			'tax_rounding_mode'  => $this->taxRoundingMode->value,
 			'calculated_at'      => InstantFormat::of( $this->calculatedAt ),
-			'lines'              => array_map( static fn( TotalsLine $line ): array => $line->toArray( $mode ), $this->lines ),
+			'lines'              => array_map( static fn( TotalsLine $line, Money $shown ): array => $line->toArray( $shown ), $this->lines, $this->display->lines ),
 			'adjustments'        => array_map( static fn( TotalsAdjustment $adjustment ): array => $adjustment->toArray(), $this->adjustments ),
 			'summary'            => $this->summary->toArray(),
 			'display'            => $this->display->toArray(),
@@ -371,7 +369,7 @@ final readonly class Totals {
 	}
 
 	/**
-	 * Builds the rows the display mode shows, from the summary's figures without tax and with it.
+	 * Builds the rows the display mode shows, and each line's figure among them, from the summary's figures and each line's before its discounts, without tax and with it.
 	 *
 	 * @since 0.2.0
 	 *
@@ -387,7 +385,8 @@ final readonly class Totals {
 			array( $summary->shippingTotal, $summary->shippingTotalGross ),
 			array( $summary->feeTotal, $summary->feeTotalGross ),
 			$summary->tax,
-			$summary->grand
+			$summary->grand,
+			array_map( static fn( TotalsLine $line ): array => array( $line->beforeDiscounts->net(), $line->beforeDiscounts->gross() ), $this->lines )
 		);
 	}
 

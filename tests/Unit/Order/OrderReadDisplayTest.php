@@ -105,8 +105,8 @@ final class OrderReadDisplayTest extends TestCase {
 			$money( 1031 ),
 			$money( 6181 ),
 			array(
-				array( $gross( 3332 ), $gross( 3998 ), new TaxedMoney( $money( 2998 ), $money( 600 ), $money( 3598 ) ) ),
-				array( $gross( 1837 ), $gross( 2205 ), new TaxedMoney( $money( 1653 ), $money( 331 ), $money( 1984 ) ) ),
+				array( $gross( 3332 ), $gross( 3998 ), $money( 2998 ) ),
+				array( $gross( 1837 ), $gross( 2205 ), $money( 1653 ) ),
 			)
 		);
 	}

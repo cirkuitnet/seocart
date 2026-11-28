@@ -14,7 +14,6 @@ namespace SEOCart\Pricing\Domain\Totals;
 use SEOCart\Pricing\Domain\AuthoredAmount;
 use SEOCart\Pricing\Domain\InputLine;
 use SEOCart\Support\Money;
-use SEOCart\Support\TaxDisplay;
 use SEOCart\Support\TaxedMoney;
 
 defined( 'ABSPATH' ) || exit;
@@ -81,10 +80,10 @@ final readonly class TotalsLine {
 	 * @since 0.1.0
 	 * @since 0.2.0 The line before discounts as the totals show it.
 	 *
-	 * @param TaxDisplay $display The mode the totals are shown in, which picks the line's figure before discounts.
+	 * @param Money $display The line's figure before discounts among the totals' display rows (DisplayTotals::$lines).
 	 * @return array<string, mixed> The line.
 	 */
-	public function toArray( TaxDisplay $display ): array {
+	public function toArray( Money $display ): array {
 		return array(
 			'key'                          => $this->line->key,
 			'variant_id'                   => $this->line->variantId,
@@ -99,7 +98,7 @@ final readonly class TotalsLine {
 			'base_line_subtotal_minor'     => $this->baseSubtotal->minorUnits(),
 			'base_line_discount_minor'     => $this->baseDiscount->minorUnits(),
 			'unit_gross_for_display_minor' => $this->unitGrossForDisplay->minorUnits(),
-			'line_display_minor'           => $display->of( $this->beforeDiscounts->net(), $this->beforeDiscounts->gross() )->minorUnits(),
+			'line_display_minor'           => $display->minorUnits(),
 		) + Totals::figures( $this->amount ) + Totals::figures( $this->base, 'base_' ) + array(
 			'components' => array_map( static fn( TaxComponent $component ): array => $component->toArray(), $this->components ),
 		);

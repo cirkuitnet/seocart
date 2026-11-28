@@ -1862,7 +1862,8 @@ final class MysqlOrderRepository implements OrderRepository {
 	 * Builds the rows an order is printed with, and each line's figure among them, from what its reads return, through the one function that decides them (OrderDisplay::of()).
 	 *
 	 * A figure an order placed before it was kept does not have is NULL in its column, and null
-	 * here; so is the mode such an order did not record.
+	 * here; so is the mode such an order did not record. Each line is handed over as its figures
+	 * before its discounts and the net it keeps after them.
 	 *
 	 * @since 0.2.0
 	 *
@@ -1888,7 +1889,7 @@ final class MysqlOrderRepository implements OrderRepository {
 			),
 			$money( $row['tax_total_minor'] ),
 			$money( $row['grand_total_minor'] ),
-			array_map( static fn( array $line ): array => array( $kept( $line['line_subtotal_net_minor'] ), $kept( $line['line_subtotal_gross_minor'] ), self::lineAmount( $line, $money ) ), $lines )
+			array_map( static fn( array $line ): array => array( $kept( $line['line_subtotal_net_minor'] ), $kept( $line['line_subtotal_gross_minor'] ), $money( $line['line_net_minor'] ) ), $lines )
 		);
 	}
 

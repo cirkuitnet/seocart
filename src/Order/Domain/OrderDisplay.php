@@ -14,7 +14,6 @@ namespace SEOCart\Order\Domain;
 use SEOCart\Support\DisplayTotals;
 use SEOCart\Support\Money;
 use SEOCart\Support\TaxDisplay;
-use SEOCart\Support\TaxedMoney;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -23,8 +22,9 @@ defined( 'ABSPATH' ) || exit;
  *
  * Owns one fact: which of an order's kept figures it is shown with. Every surface that shows an
  * order, a mail as much as a page, prints what this answers (OrderView::$display and
- * OrderLineView::$display) and decides nothing; the calculation added every figure up before the
- * order kept it, and nothing here adds one.
+ * OrderLineView::$display) and decides nothing. The calculation added every figure up before the
+ * order kept it, and DisplayTotals says which of a figure's two a mode shows; nothing here adds a
+ * figure or picks one.
  *
  * @since 0.2.0
  */
@@ -42,19 +42,19 @@ final class OrderDisplay {
 	 *
 	 * An order placed since the figures with tax were kept recorded the mode it was shown in, and
 	 * keeps each row and each line before its discounts both without tax and with it: it is shown
-	 * in its mode, which picks each figure (TaxDisplay::of()), so its lines add up to its subtotal
-	 * row and its rows to its total.
+	 * in its mode, DisplayTotals keeping the figure the mode shows of each, so its lines add up to
+	 * its subtotal row and its rows to its total.
 	 *
 	 * An order with no recorded mode, or with one of those figures missing, was placed before they
 	 * were kept. It is shown without tax, from the net totals and the tax every order keeps, which
 	 * add up to its total for every order ever written; and each of its lines at the net it keeps
-	 * after its discounts, since its net before them is not kept, so its lines add up to its
-	 * subtotal less the lines' discounts. Every figure shown is one the order keeps: nothing is
-	 * worked out again, and nothing reads zero.
+	 * after its discounts, the one figure such a line keeps, so its lines add up to its subtotal
+	 * less the lines' discounts and are not held to the subtotal. Every figure shown is one the
+	 * order keeps: nothing is worked out again, and nothing reads zero.
 	 *
 	 * @since 0.2.0
 	 *
-	 * @throws \InvalidArgumentException When the kept rows do not add up to the total, as DisplayTotals refuses them.
+	 * @throws \InvalidArgumentException When the kept rows do not add up to the total, or the kept lines to the subtotal, as DisplayTotals refuses them.
 	 *
 	 * @param string|null $recorded The mode the order recorded, `incl` or `excl`; null when it recorded none.
 	 * @param array       $rows     The subtotal, discount, shipping and fee rows, by name, each as its figure without tax
@@ -62,25 +62,30 @@ final class OrderDisplay {
 	 * @param Money       $tax      The tax.
 	 * @param Money       $total    The grand total.
 	 * @param array       $lines    Each line, in order, as its figures before its discounts without tax and with tax,
-	 *                              each null when the order keeps none, and its figures after its discounts.
+	 *                              each null when the order keeps none, and its net after its discounts.
 	 * @return array{totals: DisplayTotals, lines: list<Money>} The rows, and each line's figure among them, in order.
 	 *
 	 * @phpstan-param array{subtotal: array{Money, Money|null}, discount: array{Money, Money|null}, shipping: array{Money, Money|null}, fees: array{Money, Money|null}} $rows
-	 * @phpstan-param list<array{Money|null, Money|null, TaxedMoney}> $lines
+	 * @phpstan-param list<array{Money|null, Money|null, Money}> $lines
 	 */
 	public static function of( ?string $recorded, array $rows, Money $tax, Money $total, array $lines ): array {
 		$mode = TaxDisplay::tryFrom( (string) $recorded );
 
 		if ( null === $mode || ! self::keepsEveryFigure( $rows, $lines ) ) {
-			// Placed before the figures with tax were kept: without tax, each net standing for the figure with tax, which this mode never reads.
-			$mode  = TaxDisplay::Excl;
-			$rows  = array_map( static fn( array $row ): array => array( $row[0], $row[0] ), $rows );
-			$lines = array_map( static fn( array $line ): array => array( $line[2]->net(), $line[2]->net(), $line[2] ), $lines );
+			// Placed before the figures with tax were kept: without tax, each net standing for the figure with tax, which this mode never shows.
+			$net = array_map( static fn( array $row ): array => array( $row[0], $row[0] ), $rows );
+
+			return array(
+				'totals' => DisplayTotals::of( TaxDisplay::Excl, $net['subtotal'], $net['discount'], $net['shipping'], $net['fees'], $tax, $total, null ),
+				'lines'  => array_map( static fn( array $line ): Money => $line[2], $lines ),
+			);
 		}
 
+		$display = DisplayTotals::of( $mode, $rows['subtotal'], $rows['discount'], $rows['shipping'], $rows['fees'], $tax, $total, array_map( static fn( array $line ): array => array( $line[0], $line[1] ), $lines ) );
+
 		return array(
-			'totals' => DisplayTotals::of( $mode, $rows['subtotal'], $rows['discount'], $rows['shipping'], $rows['fees'], $tax, $total ),
-			'lines'  => array_map( static fn( array $line ): Money => $mode->of( $line[0], $line[1] ), $lines ),
+			'totals' => $display,
+			'lines'  => $display->lines,
 		);
 	}
 
@@ -94,7 +99,7 @@ final class OrderDisplay {
 	 * @return bool True when none is missing.
 	 *
 	 * @phpstan-param array<string, array{Money, Money|null}> $rows
-	 * @phpstan-param list<array{Money|null, Money|null, TaxedMoney}> $lines
+	 * @phpstan-param list<array{Money|null, Money|null, Money}> $lines
 	 */
 	private static function keepsEveryFigure( array $rows, array $lines ): bool {
 		foreach ( $rows as $row ) {

@@ -245,9 +245,10 @@ the conversion context it was placed at.
 order read carry `display`: the subtotal, discount, shipping, fee, tax and total rows, already on one
 basis, which `tax_display` names. With `incl` each row includes its tax and the total includes the tax;
 with `excl` each row is without tax and the tax is a row of its own. Each line's `line_display_minor` is
-the line before its discounts on the same basis. The calculation builds the rows (`Totals::$display`,
-a `DisplayTotals`), and `DisplayTotals` refuses rows that do not add up to the total, so the rows always
-do and the lines add up to the subtotal row. A calculation is shown with tax when every line's price was
+the line before its discounts on the same basis. The calculation builds the rows and the lines'
+figures (`Totals::$display`, a `DisplayTotals`), which refuses rows that do not add up to the total and
+lines that do not add up to the subtotal row, so both always do. A calculation is shown with tax when
+every line's price was
 entered with tax, and without it otherwise; an order records that mode when it is placed and is always
 shown in it (`OrderDisplay::of()`). An order placed before its figures with tax were kept is shown
 without tax, each line at its net after its discounts. The `summary`'s subtotal, discount, shipping and

@@ -90,7 +90,8 @@ final class NewOrders {
 	 * Builds an order of many lines: the two-line order with more units of line 2's kind, each with an option and a tax component.
 	 *
 	 * The totals are the two-line order's: the order copies them and checks none of them, so only
-	 * the number of rows changes.
+	 * the number of rows changes. Each line added keeps zero before its discounts, so the lines
+	 * still add up to the two-line order's subtotal, which reading the order holds them to.
 	 *
 	 * @since 0.1.0
 	 *
@@ -115,8 +116,8 @@ final class NewOrders {
 				unitPriceGross: self::money( $context, 550 ),
 				unitCompareAt: null,
 				lineSubtotal: self::money( $context, 500 ),
-				lineSubtotalNet: self::money( $context, 500 ),
-				lineSubtotalGross: self::money( $context, 550 ),
+				lineSubtotalNet: self::money( $context, 0 ),
+				lineSubtotalGross: self::money( $context, 0 ),
 				lineDiscount: self::money( $context, 0 ),
 				amount: self::taxed( $context, 500, 50 ),
 				lineTotal: self::money( $context, 550 ),
