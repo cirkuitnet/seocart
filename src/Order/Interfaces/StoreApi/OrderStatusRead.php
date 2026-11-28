@@ -27,7 +27,9 @@ defined( 'ABSPATH' ) || exit;
  * OrderStoreOperations::KEY_HEADER and from nowhere else; an empty value is no key.
  * OrderAccessPolicy decides whether the actor may see the order and reads it,
  * its lines included, so the answer costs no read of its own; this service only names the order's
- * figures and its lines' snapshots on the wire. It writes nothing and sets no cookie.
+ * figures and its lines' snapshots on the wire. The rows a client prints are the order's display,
+ * and each line's figure among them, as the order was read with them (OrderDisplay::of()); the
+ * totals beside them are net of tax. It writes nothing and sets no cookie.
  *
  * @since 0.1.0
  */
@@ -93,6 +95,7 @@ final class OrderStatusRead {
 			'refunded_minor'       => $order->refunded->minorUnits(),
 			'due_minor'            => $order->due->minorUnits(),
 			'transfer_days'        => $order->transferLeadDays,
+			'display'              => $order->display->toArray(),
 			'lines'                => array_map( self::line( ... ), $order->lines ),
 		);
 	}
@@ -101,6 +104,7 @@ final class OrderStatusRead {
 	 * Names one line's snapshot on the wire.
 	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The line's figure among the rows to print.
 	 *
 	 * @param OrderLineView $line The line, as the order recorded it.
 	 * @return array<string, int|string> The line, keyed by wire name.
@@ -118,6 +122,7 @@ final class OrderStatusRead {
 			'line_discount_minor' => $line->lineDiscount->minorUnits(),
 			'line_tax_minor'      => $line->amount->tax()->minorUnits(),
 			'line_total_minor'    => $line->lineTotal->minorUnits(),
+			'line_display_minor'  => $line->display->minorUnits(),
 		);
 	}
 

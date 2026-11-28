@@ -22,6 +22,7 @@ use SEOCart\Order\Domain\AmountBasis;
 use SEOCart\Order\Domain\FulfillmentStatus;
 use SEOCart\Order\Domain\OrderStatus;
 use SEOCart\Order\Domain\PaymentStatus;
+use SEOCart\Pricing\Interfaces\TotalsFields;
 use SEOCart\Support\Schema\FieldSpec;
 use SEOCart\Support\Schema\FieldType;
 use SEOCart\Support\Schema\Privacy;
@@ -431,6 +432,10 @@ final class OrderStoreOperations {
 	/**
 	 * Declares what the status read answers, and the owner's read begins with: the order's number, statuses, totals and lines, as the order recorded them; no address and no email.
 	 *
+	 * The rows to print are `display`, declared once with the totals' (TotalsFields::display()),
+	 * and each line's figure among them its `line_display_minor`; the subtotal, discount, shipping
+	 * and fee totals are net of tax.
+	 *
 	 * @since 0.2.0
 	 *
 	 * @return list<FieldSpec> The fields.
@@ -472,10 +477,10 @@ final class OrderStoreOperations {
 				example: 'USD',
 				required: true
 			),
-			self::amount( 'subtotal_minor', 'The lines before discounts, in minor units.', static fn(): string => __( 'Subtotal', 'seocart' ) ),
-			self::amount( 'discount_total_minor', 'Every discount, in minor units.', static fn(): string => __( 'Discounts', 'seocart' ) ),
-			self::amount( 'shipping_total_minor', 'Shipping, in minor units.', static fn(): string => __( 'Shipping', 'seocart' ) ),
-			self::amount( 'fee_total_minor', 'Every fee, in minor units.', static fn(): string => __( 'Fees', 'seocart' ) ),
+			self::amount( 'subtotal_minor', 'The lines before discounts, net of tax, in minor units; the row to print is display\'s.', static fn(): string => __( 'Subtotal', 'seocart' ) ),
+			self::amount( 'discount_total_minor', 'Every discount, net of tax, in minor units; the row to print is display\'s.', static fn(): string => __( 'Discounts', 'seocart' ) ),
+			self::amount( 'shipping_total_minor', 'Shipping, net of tax, in minor units; the row to print is display\'s.', static fn(): string => __( 'Shipping', 'seocart' ) ),
+			self::amount( 'fee_total_minor', 'Every fee, net of tax, in minor units; the row to print is display\'s.', static fn(): string => __( 'Fees', 'seocart' ) ),
 			self::amount( 'tax_total_minor', 'Every tax, in minor units.', static fn(): string => __( 'Tax', 'seocart' ) ),
 			self::amount( 'grand_total_minor', 'The order\'s total, in minor units.', static fn(): string => __( 'Total', 'seocart' ) ),
 			self::amount( 'paid_minor', 'What has been captured so far, in minor units.', static fn(): string => __( 'Paid', 'seocart' ) ),
@@ -490,6 +495,7 @@ final class OrderStoreOperations {
 				nullable: true,
 				minimum: 0
 			),
+			TotalsFields::display( 'display', 'The rows to print, on the basis the order recorded when it was placed, which add up to its total: print them as they are, and add nothing up. An order placed before its rows with tax were kept is shown without tax, from the figures it keeps, each line at its net after its discounts.', static fn(): string => __( 'Display', 'seocart' ) ),
 			self::lines(),
 		);
 	}
@@ -604,7 +610,8 @@ final class OrderStoreOperations {
 				self::amount( 'line_subtotal_minor', 'The unit price times the quantity, before discounts, in minor units.', static fn(): string => __( 'Line subtotal', 'seocart' ) ),
 				self::amount( 'line_discount_minor', 'The discounts given on the line, in minor units.', static fn(): string => __( 'Line discount', 'seocart' ) ),
 				self::amount( 'line_tax_minor', 'The tax on the line after discounts, in minor units.', static fn(): string => __( 'Line tax', 'seocart' ) ),
-				self::amount( 'line_total_minor', 'The line\'s total as the order shows it, in minor units.', static fn(): string => __( 'Line total', 'seocart' ) ),
+				self::amount( 'line_total_minor', 'The line after its discounts, with tax, in minor units; the figure to print is line_display_minor.', static fn(): string => __( 'Line total', 'seocart' ) ),
+				TotalsFields::lineDisplay(),
 			),
 			required: true,
 			min_items: 1

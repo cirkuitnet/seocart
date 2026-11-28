@@ -493,6 +493,15 @@ final class OrderStatusRouteTest extends OrderTestCase {
 			'refunded_minor'       => 0,
 			'due_minor'            => 3080,
 			'transfer_days'        => null,
+			'display'              => array(
+				'tax_display'    => 'incl',
+				'subtotal_minor' => 2730,
+				'discount_minor' => -200,
+				'shipping_minor' => 550,
+				'fee_minor'      => 0,
+				'tax_minor'      => 280,
+				'total_minor'    => 3080,
+			),
 			'lines'                => array(
 				array(
 					'line_uuid'           => $lines[0]->lineUuid,
@@ -506,6 +515,7 @@ final class OrderStatusRouteTest extends OrderTestCase {
 					'line_discount_minor' => 200,
 					'line_tax_minor'      => 180,
 					'line_total_minor'    => 1980,
+					'line_display_minor'  => 2180,
 				),
 				array(
 					'line_uuid'           => $lines[1]->lineUuid,
@@ -519,6 +529,7 @@ final class OrderStatusRouteTest extends OrderTestCase {
 					'line_discount_minor' => 0,
 					'line_tax_minor'      => 50,
 					'line_total_minor'    => 550,
+					'line_display_minor'  => 550,
 				),
 			),
 		);
@@ -528,6 +539,36 @@ final class OrderStatusRouteTest extends OrderTestCase {
 		$this->assertSame( 200, $read['status'], (string) wp_json_encode( $read['body'] ) );
 		$this->assertSame( $expected, $read['body'], 'The answer is the order\'s figures, and nothing personal.' );
 		$this->assertNotStore( $read );
+	}
+
+	/**
+	 * Tests that the read answers the rows to print on the basis each order recorded, which add up to its total, and each line's figure among them.
+	 *
+	 * The same cart priced once without tax and once with it, at 20 % with 10 % off and shipping
+	 * at 4.99 without tax: the first is shown without tax, the second with it, its shipping row
+	 * 5.99. The test adds the figures up; a client never has to.
+	 *
+	 * @since 0.2.0
+	 */
+	public function test_the_read_answers_the_rows_to_print_on_the_orders_basis(): void {
+		$expected = array(
+			'excl' => array( array( 3998, 2205 ), array( 6203, -621, 499, 0, 1217, 7298 ) ),
+			'incl' => array( array( 3998, 2205 ), array( 6203, -621, 599, 0, 1031, 6181 ) ),
+		);
+
+		foreach ( $expected as $mode => list( $lines, $rows ) ) {
+			$order = $this->place( NewOrders::pricedTenPercentOff( 'incl' === $mode ) );
+			$read  = $this->read( $order->uuid, $this->asGuest() + array( OrderStoreOperations::KEY_HEADER => $order->accessKey ) );
+
+			$this->assertSame( 200, $read['status'], (string) wp_json_encode( $read['body'] ) );
+
+			$display = $read['body']['display'] ?? array();
+
+			$this->assertSame( array_combine( array( 'tax_display', 'subtotal_minor', 'discount_minor', 'shipping_minor', 'fee_minor', 'tax_minor', 'total_minor' ), array_merge( array( $mode ), $rows ) ), $display );
+			$this->assertSame( $lines, array_column( $read['body']['lines'], 'line_display_minor' ) );
+			$this->assertSame( $display['subtotal_minor'], array_sum( $lines ), 'The lines add up to the subtotal row.' );
+			$this->assertSame( $read['body']['grand_total_minor'], $display['subtotal_minor'] + $display['discount_minor'] + $display['shipping_minor'] + $display['fee_minor'] + ( 'excl' === $mode ? $display['tax_minor'] : 0 ), 'The rows add up to the total.' );
+		}
 	}
 
 	/**
