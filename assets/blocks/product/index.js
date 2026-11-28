@@ -10,15 +10,15 @@
  * Picking a value selects the variant of the new combination, and the price, the legends and the
  * button follow. Each radio button's `checked` is bound to the selection too, so one the browser
  * restored after Back or a reload is put back as the page starts. A value that makes no variant
- * that can be bought with the others is marked
- * unavailable and stays selectable. The module never computes with a price: it shows the text the
- * server wrote for the variant selected. An add goes through the store `seocart/store`, which owns
- * every request; the button reads "Adding…" and is busy meanwhile, keeps the focus, and the form
- * then says what came of it (outcome.js). The most an add may ask for is learned for one variant,
- * from an add the store flagged short of its stock, and kept on that variant: the quantity is held
- * within the selected variant's most, brought within it when the selection changes, and the box
- * always shows the quantity an add sends. The data layer gets `view_item` once per product, when
- * the page is first shown, and `add_to_cart` for each add the store accepted.
+ * that can be bought with the others is marked unavailable and stays selectable. The module never
+ * computes with a price: it shows the text the server wrote for the variant selected. An add goes
+ * through the store `seocart/store`, which owns every request; the button reads "Adding…" and is
+ * busy meanwhile, keeps the focus, and the form then says what came of it (outcome.js). The most
+ * an add may ask for is learned for one variant, from an add the store flagged short of its stock,
+ * and kept on that variant: the quantity is held within the selected variant's most, brought within
+ * it when the selection changes, and the box always shows the quantity an add sends. The data layer
+ * gets `view_item` once for each product whose add-to-cart form is on the page, when the page is
+ * first shown, and `add_to_cart` for each add the store accepted.
  */
 
 /**

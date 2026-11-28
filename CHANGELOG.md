@@ -241,9 +241,10 @@ seocart jobs run` and from a short tick on admin requests; `wp seocart jobs stat
   one, and says in the form what came of it, including a quantity past the units for sale. The
   blocks are styled only through `--seocart-*` CSS variables over the theme's own, listed with
   their classes in `docs/styling.md`.
-- A data layer for tag managers: the storefront blocks push `view_item` when a product's page is
-  first shown and `add_to_cart` for each add the store accepts onto `window.dataLayer`, with the
-  keys `docs/data-layer.md` publishes. SEOCart loads no tag manager and sends the data nowhere.
+- A data layer for tag managers: the storefront blocks push `view_item` once for each product
+  whose add-to-cart form is on the page, when the page is first shown, and `add_to_cart` for each
+  add the store accepts, onto `window.dataLayer`, with the keys `docs/data-layer.md` publishes.
+  SEOCart loads no tag manager and sends the data nowhere.
 
 ### Changed
 
