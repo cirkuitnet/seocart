@@ -131,6 +131,7 @@ use SEOCart\Inventory\Infrastructure\Jobs\SweepHolds;
 use SEOCart\Inventory\Infrastructure\MysqlLocationRepository;
 use SEOCart\Inventory\Infrastructure\MysqlStockRepository;
 use SEOCart\Inventory\Infrastructure\MysqlTransferRepository;
+use SEOCart\Notification\Application\NotificationError;
 use SEOCart\Order\Application\ActorCustomers;
 use SEOCart\Order\Application\OrderAccessPolicy;
 use SEOCart\Order\Application\OrderError;
@@ -366,6 +367,7 @@ final class Modules {
 		DatabaseError::class,
 		InventoryError::class,
 		KernelError::class,
+		NotificationError::class,
 		OrderError::class,
 		PaymentError::class,
 		PricingError::class,
