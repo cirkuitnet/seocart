@@ -4266,6 +4266,56 @@
                                         "examples": [
                                             "required"
                                         ]
+                                    },
+                                    "from_name": {
+                                        "type": "string",
+                                        "maxLength": 100,
+                                        "description": "The name the store's messages are sent from when from_address is set; empty for the site's title. At most 100 characters, with no line break or control character.",
+                                        "examples": [
+                                            "Example Store"
+                                        ]
+                                    },
+                                    "from_address": {
+                                        "type": "string",
+                                        "maxLength": 254,
+                                        "description": "The email address the store's messages are sent from; empty to leave WordPress's own sender and its filters in place.",
+                                        "examples": [
+                                            "orders@example.com"
+                                        ]
+                                    },
+                                    "reply_to": {
+                                        "type": "string",
+                                        "maxLength": 254,
+                                        "description": "The email address replies to the store's messages go to; empty for none.",
+                                        "examples": [
+                                            "help@example.com"
+                                        ]
+                                    },
+                                    "staff_recipients": {
+                                        "type": "string",
+                                        "maxLength": 2560,
+                                        "description": "Up to ten email addresses, separated by commas, that the staff messages are sent to; empty for the site's administration email. The staff new order message carries the customer's name, addresses, email address and phone number to these mailboxes.",
+                                        "examples": [
+                                            "orders@example.com, packing@example.com"
+                                        ]
+                                    },
+                                    "order_received_enabled": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 1,
+                                        "description": "Whether the store sends the order_received message: 1 decides one for each event that calls for it, 0 decides none; one already decided is still sent.",
+                                        "examples": [
+                                            1
+                                        ]
+                                    },
+                                    "staff_new_order_enabled": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 1,
+                                        "description": "Whether the store sends the staff_new_order message: 1 decides one for each event that calls for it, 0 decides none; one already decided is still sent.",
+                                        "examples": [
+                                            1
+                                        ]
                                     }
                                 }
                             }
@@ -4314,7 +4364,7 @@
                         }
                     },
                     "422": {
-                        "description": "`payment.refund_cap_invalid`: A refund cap is an amount of the base currency, such as 250.00, with at most six decimals, or empty for no cap.",
+                        "description": "`payment.refund_cap_invalid`: A refund cap is an amount of the base currency, such as 250.00, with at most six decimals, or empty for no cap.\n\n`notification.invalid_address`: The notification settings take valid email addresses only, at most ten staff addresses, and no line break or control character in any value. Nothing was changed.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9502,6 +9552,56 @@
                         "examples": [
                             "required"
                         ]
+                    },
+                    "from_name": {
+                        "type": "string",
+                        "maxLength": 100,
+                        "description": "The name the store's messages are sent from when from_address is set; empty for the site's title. At most 100 characters, with no line break or control character.",
+                        "examples": [
+                            "Example Store"
+                        ]
+                    },
+                    "from_address": {
+                        "type": "string",
+                        "maxLength": 254,
+                        "description": "The email address the store's messages are sent from; empty to leave WordPress's own sender and its filters in place.",
+                        "examples": [
+                            "orders@example.com"
+                        ]
+                    },
+                    "reply_to": {
+                        "type": "string",
+                        "maxLength": 254,
+                        "description": "The email address replies to the store's messages go to; empty for none.",
+                        "examples": [
+                            "help@example.com"
+                        ]
+                    },
+                    "staff_recipients": {
+                        "type": "string",
+                        "maxLength": 2560,
+                        "description": "Up to ten email addresses, separated by commas, that the staff messages are sent to; empty for the site's administration email. The staff new order message carries the customer's name, addresses, email address and phone number to these mailboxes.",
+                        "examples": [
+                            "orders@example.com, packing@example.com"
+                        ]
+                    },
+                    "order_received_enabled": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "description": "Whether the store sends the order_received message: 1 decides one for each event that calls for it, 0 decides none; one already decided is still sent.",
+                        "examples": [
+                            1
+                        ]
+                    },
+                    "staff_new_order_enabled": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "description": "Whether the store sends the staff_new_order message: 1 decides one for each event that calls for it, 0 decides none; one already decided is still sent.",
+                        "examples": [
+                            1
+                        ]
                     }
                 },
                 "required": [
@@ -9513,7 +9613,13 @@
                     "multi_location_fulfilment",
                     "transfer_lead_days",
                     "transfer_warning_days",
-                    "accounts"
+                    "accounts",
+                    "from_name",
+                    "from_address",
+                    "reply_to",
+                    "staff_recipients",
+                    "order_received_enabled",
+                    "staff_new_order_enabled"
                 ]
             },
             "StockLevel": {

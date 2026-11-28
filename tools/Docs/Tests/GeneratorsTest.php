@@ -48,6 +48,7 @@ final class GeneratorsTest extends TestCase {
 		'docs/reference/hooks.md',
 		'docs/reference/gateways.md',
 		'docs/reference/checkout-fields.md',
+		'docs/reference/notifications.md',
 	);
 
 	/**

@@ -14,6 +14,7 @@ namespace SEOCart\Tests\Unit\Platform\Settings;
 use PHPUnit\Framework\TestCase;
 use SEOCart\Checkout\Application\CheckoutSettings;
 use SEOCart\Inventory\Application\InventorySettings;
+use SEOCart\Notification\Application\NotificationSettings;
 use SEOCart\Payment\Application\RefundCapSettings;
 use SEOCart\Platform\Authorization\CapabilityDeclaration;
 use SEOCart\Platform\Authorization\OptionGrantLedger;
@@ -69,11 +70,17 @@ final class SettingsRegistryTest extends TestCase {
 				'seocart_checkout_field_presence'         => array( CheckoutSettings::FIELD_PRESENCE ),
 				'seocart_checkout_order_limits'           => array( CheckoutSettings::ORDER_LIMITS ),
 				'seocart_checkout_accounts'               => array( CheckoutSettings::ACCOUNTS ),
+				'seocart_notifications_from_name'         => array( NotificationSettings::FROM_NAME ),
+				'seocart_notifications_from_address'      => array( NotificationSettings::FROM_ADDRESS ),
+				'seocart_notifications_reply_to'          => array( NotificationSettings::REPLY_TO ),
+				'seocart_notifications_staff_recipients'  => array( NotificationSettings::STAFF_RECIPIENTS ),
+				'seocart_notifications_order_received_enabled' => array( 'order_received_enabled' ),
+				'seocart_notifications_staff_new_order_enabled' => array( 'staff_new_order_enabled' ),
 			),
 			$options
 		);
 
-		$this->assertSame( array( InternationalSettings::BASE_CURRENCY, InternationalSettings::CROSS_ZONE_POLICY, InternationalSettings::TAX_ROUNDING_MODE, RefundCapSettings::ORDER_AGENT_PER_ORDER, RefundCapSettings::ORDER_AGENT_PER_DAY, InventorySettings::MULTI_LOCATION_FULFILMENT, InventorySettings::TRANSFER_LEAD_DAYS, InventorySettings::TRANSFER_WARNING_DAYS, CheckoutSettings::ACCOUNTS ), array_map( static fn( Setting $setting ): string => $setting->name(), $registry->exposed() ) );
+		$this->assertSame( array( InternationalSettings::BASE_CURRENCY, InternationalSettings::CROSS_ZONE_POLICY, InternationalSettings::TAX_ROUNDING_MODE, RefundCapSettings::ORDER_AGENT_PER_ORDER, RefundCapSettings::ORDER_AGENT_PER_DAY, InventorySettings::MULTI_LOCATION_FULFILMENT, InventorySettings::TRANSFER_LEAD_DAYS, InventorySettings::TRANSFER_WARNING_DAYS, CheckoutSettings::ACCOUNTS, NotificationSettings::FROM_NAME, NotificationSettings::FROM_ADDRESS, NotificationSettings::REPLY_TO, NotificationSettings::STAFF_RECIPIENTS, 'order_received_enabled', 'staff_new_order_enabled' ), array_map( static fn( Setting $setting ): string => $setting->name(), $registry->exposed() ) );
 		$this->assertSame( 'USD', $registry->setting( InternationalSettings::BASE_CURRENCY )->field()->defaultValue() );
 		$this->assertSame( array( SupportError::UnknownCurrency ), $registry->setting( InternationalSettings::BASE_CURRENCY )->errors() );
 
@@ -180,6 +187,12 @@ final class SettingsRegistryTest extends TestCase {
 				'seocart_checkout_field_presence'         => array( 'Settings', CheckoutSettings::settings()[0]->field()->description(), false, Classification::Public ),
 				'seocart_checkout_order_limits'           => array( 'Settings', CheckoutSettings::settings()[1]->field()->description(), false, Classification::Public ),
 				'seocart_checkout_accounts'               => array( 'Settings', CheckoutSettings::accountsField()->description(), false, Classification::Public ),
+				'seocart_notifications_from_name'         => array( 'Settings', NotificationSettings::settings()[0]->field()->description(), false, Classification::Public ),
+				'seocart_notifications_from_address'      => array( 'Settings', NotificationSettings::settings()[1]->field()->description(), false, Classification::Public ),
+				'seocart_notifications_reply_to'          => array( 'Settings', NotificationSettings::settings()[2]->field()->description(), false, Classification::Public ),
+				'seocart_notifications_staff_recipients'  => array( 'Settings', NotificationSettings::settings()[3]->field()->description(), false, Classification::Public ),
+				'seocart_notifications_order_received_enabled' => array( 'Settings', NotificationSettings::settings()[4]->field()->description(), false, Classification::Public ),
+				'seocart_notifications_staff_new_order_enabled' => array( 'Settings', NotificationSettings::settings()[5]->field()->description(), false, Classification::Public ),
 			),
 			self::described( Settings::registry()->optionDefinitions() )
 		);

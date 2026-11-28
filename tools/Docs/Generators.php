@@ -14,6 +14,7 @@ namespace SEOCart\Tools\Docs;
 use SEOCart\Application\Operations\Operations;
 use SEOCart\Checkout\Domain\Fields\BuiltInFields;
 use SEOCart\Contracts\Payment\PaymentGateway;
+use SEOCart\Notification\Application\MessageCatalogue;
 use SEOCart\Platform\Hooks\ActionDeclarations;
 use SEOCart\Platform\Hooks\FilterDeclarations;
 use SEOCart\Platform\Http\OutboundEndpoints;
@@ -52,6 +53,7 @@ final class Generators {
 			new HooksReference( Modules::EVENT_CLASSES, FilterDeclarations::ALL, ActionDeclarations::ALL ),
 			GatewayMatrixPage::forCore(),
 			new CheckoutFieldsReference( BuiltInFields::all() ),
+			new NotificationsReference( MessageCatalogue::all() ),
 		);
 	}
 

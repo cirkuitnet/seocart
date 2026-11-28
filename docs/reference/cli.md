@@ -25,12 +25,12 @@ wp seocart settings get [--format=<format>]
 Changes the store settings the request names, checking every value before saving any, and returns every store setting.
 
 ```sh
-wp seocart settings update [--base_currency=<base_currency>] [--cross_zone_policy=<cross_zone_policy>] [--tax_rounding_mode=<tax_rounding_mode>] [--order_agent_per_order=<order_agent_per_order>] [--order_agent_per_day=<order_agent_per_day>] [--multi_location_fulfilment=<multi_location_fulfilment>] [--transfer_lead_days=<transfer_lead_days>] [--transfer_warning_days=<transfer_warning_days>] [--accounts=<accounts>] [--format=<format>]
+wp seocart settings update [--base_currency=<base_currency>] [--cross_zone_policy=<cross_zone_policy>] [--tax_rounding_mode=<tax_rounding_mode>] [--order_agent_per_order=<order_agent_per_order>] [--order_agent_per_day=<order_agent_per_day>] [--multi_location_fulfilment=<multi_location_fulfilment>] [--transfer_lead_days=<transfer_lead_days>] [--transfer_warning_days=<transfer_warning_days>] [--accounts=<accounts>] [--from_name=<from_name>] [--from_address=<from_address>] [--reply_to=<reply_to>] [--staff_recipients=<staff_recipients>] [--order_received_enabled=<order_received_enabled>] [--staff_new_order_enabled=<staff_new_order_enabled>] [--format=<format>]
 ```
 
 - Operation: `settings.update_settings`
 - Capability: `seocart_manage_settings`
-- Error codes: `settings.stored_value_invalid` (500), `currency.unknown` (400), `payment.refund_cap_invalid` (422), `store.unavailable` (503)
+- Error codes: `settings.stored_value_invalid` (500), `currency.unknown` (400), `payment.refund_cap_invalid` (422), `notification.invalid_address` (422), `store.unavailable` (503)
 
 ### Arguments
 
@@ -43,6 +43,12 @@ wp seocart settings update [--base_currency=<base_currency>] [--cross_zone_polic
 - `[--transfer_lead_days=<transfer_lead_days>]`: The days a shopper is told an order adds when its units must first be brought to one location. An integer from 0 to 365.
 - `[--transfer_warning_days=<transfer_warning_days>]`: The days a transfer an order waits for may stay requested before it is flagged. An integer from 1 to 365.
 - `[--accounts=<accounts>]`: Whether a shopper must be signed in to place an order: optional takes orders from guests and signed-in customers alike, required from signed-in customers only, and guest_only offers no sign-in, though a signed-in customer's order is still theirs. One of `optional`, `required`, `guest_only`.
+- `[--from_name=<from_name>]`: The name the store's messages are sent from when from_address is set; empty for the site's title. At most 100 characters, with no line break or control character. Text of at most 100 characters.
+- `[--from_address=<from_address>]`: The email address the store's messages are sent from; empty to leave WordPress's own sender and its filters in place. Text of at most 254 characters.
+- `[--reply_to=<reply_to>]`: The email address replies to the store's messages go to; empty for none. Text of at most 254 characters.
+- `[--staff_recipients=<staff_recipients>]`: Up to ten email addresses, separated by commas, that the staff messages are sent to; empty for the site's administration email. The staff new order message carries the customer's name, addresses, email address and phone number to these mailboxes. Text of at most 2560 characters.
+- `[--order_received_enabled=<order_received_enabled>]`: Whether the store sends the order_received message: 1 decides one for each event that calls for it, 0 decides none; one already decided is still sent. An integer from 0 to 1.
+- `[--staff_new_order_enabled=<staff_new_order_enabled>]`: Whether the store sends the staff_new_order message: 1 decides one for each event that calls for it, 0 decides none; one already decided is still sent. An integer from 0 to 1.
 - `[--format=<format>]`: Render the result in a particular format. One of `table`, `json`. Default `table`.
 
 ## `wp seocart stock adjust`
