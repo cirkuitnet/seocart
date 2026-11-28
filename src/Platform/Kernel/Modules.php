@@ -131,7 +131,13 @@ use SEOCart\Inventory\Infrastructure\Jobs\SweepHolds;
 use SEOCart\Inventory\Infrastructure\MysqlLocationRepository;
 use SEOCart\Inventory\Infrastructure\MysqlStockRepository;
 use SEOCart\Inventory\Infrastructure\MysqlTransferRepository;
+use SEOCart\Notification\Application\MessageCatalogue;
+use SEOCart\Notification\Application\MessageDecider;
 use SEOCart\Notification\Application\NotificationError;
+use SEOCart\Notification\Application\Notifications;
+use SEOCart\Notification\Application\NotificationSettings;
+use SEOCart\Notification\Application\ReportCode as NotificationReport;
+use SEOCart\Notification\Infrastructure\MysqlMessageLog;
 use SEOCart\Order\Application\ActorCustomers;
 use SEOCart\Order\Application\OrderAccessPolicy;
 use SEOCart\Order\Application\OrderError;
@@ -423,7 +429,9 @@ final class Modules {
 	 * it, so no listener slows a shopper's checkout. The stock summary projector hears every stock
 	 * movement that changes what is for sale, a checkout's hold and the hold given back included, and
 	 * every product save. The price projector hears every product save and every new exchange-rate
-	 * version; the search document projector every product save.
+	 * version; the search document projector every product save. The message decider hears every
+	 * event a message of the notification catalogue is decided by, so a message exists only for a
+	 * change that committed.
 	 *
 	 * @since 0.2.0
 	 *
@@ -445,6 +453,9 @@ final class Modules {
 		),
 		SearchDocumentProjector::class => array(
 			ProductSaved::class,
+		),
+		MessageDecider::class          => array(
+			OrderPlaced::class,
 		),
 	);
 
@@ -551,6 +562,7 @@ final class Modules {
 		self::customerRegister( $container );
 		self::paymentRegister( $container );
 		self::promotionRegister( $container );
+		self::notificationRegister( $container );
 		self::kernelRegister( $container );
 	}
 
@@ -2016,6 +2028,34 @@ final class Modules {
 		$container->bind( PromotionEvaluator::class, static fn(): PromotionEvaluator => new Evaluator() );
 		$container->bind( PromotionUsage::class, static fn( Container $c ): PromotionUsage => new PromotionUsage( $c->get( PromotionRepository::class ), $c->get( TransactionManager::class ) ) );
 		$container->bind( PromotionUsageCheck::class, static fn( Container $c ): PromotionUsageCheck => new PromotionUsageCheck( $c->get( MysqlPromotionRepository::class ) ) );
+	}
+
+	/**
+	 * The notification module: the settings of the store's mail, the record of messages, the service that queues a message and the listener that decides one.
+	 *
+	 * It adds no hook: the hook bridge puts the listener on its events' actions before its first
+	 * delivery in a process (EVENT_LISTENERS). Every report of the module becomes a log line at
+	 * its code's level, with the code's sentence; one the logger cannot take goes to the reporter,
+	 * which accounts for it.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param Container $container The container.
+	 */
+	private static function notificationRegister( Container $container ): void {
+		$report = static function ( NotificationReport $code, array $context ) use ( $container ): void {
+			try {
+				$container->get( Logger::class )->log( $code->level(), $code->value, $code->message(), $context );
+			} catch ( \Throwable $unwritten ) {
+				unset( $unwritten );
+				$container->get( Reporter::class )->error( $code->value, $context );
+			}
+		};
+
+		$container->bind( NotificationSettings::class, static fn( Container $c ): NotificationSettings => new NotificationSettings( $c->get( SettingsStore::class ), MessageCatalogue::all() ) );
+		$container->bind( MysqlMessageLog::class, static fn( Container $c ): MysqlMessageLog => new MysqlMessageLog( $c->get( Database::class ) ) );
+		$container->bind( Notifications::class, static fn( Container $c ): Notifications => new Notifications( $c->get( TransactionManager::class ), $c->get( MysqlMessageLog::class ), $c->get( JobQueue::class ), $c->get( IdGenerator::class ), $report ) );
+		$container->bind( MessageDecider::class, static fn( Container $c ): MessageDecider => new MessageDecider( MessageCatalogue::all(), $c->get( NotificationSettings::class ), $c->get( Notifications::class ), $report ) );
 	}
 
 	/**
