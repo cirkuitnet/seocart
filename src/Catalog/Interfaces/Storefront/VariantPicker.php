@@ -19,7 +19,9 @@ defined( 'ABSPATH' ) || exit;
  * Owns one fact: the picker's markup, written once for every caller. It reads only its arguments.
  * Each axis is a fieldset whose legend names the axis and the value selected on it; each value is
  * a native radio button in a pill, with its swatch or its image when it has one, so the keyboard
- * moves through an axis as it does through any radio group. A product without options has no
+ * moves through an axis as it does through any radio group. The legend reads "Size · 250 g": the
+ * dot between the name and the value is hidden from assistive technology, which reads the
+ * fieldset as "Size 250 g". A product without options has no
  * axis, and the picker writes nothing; nor does it for a product that sells no variant.
  *
  * When the shopper changes a value, the store `seocart/product` selects the variant of the new
@@ -37,7 +39,7 @@ defined( 'ABSPATH' ) || exit;
  *
  *     <div class="seocart-variant-picker">
  *         <fieldset class="seocart-options">
- *             <legend class="seocart-options__legend">Size <span class="seocart-options__current">250 g</span></legend>
+ *             <legend class="seocart-options__legend">Size <span class="seocart-options__separator" aria-hidden="true">·</span> <span class="seocart-options__current">250 g</span></legend>
  *             <div class="seocart-options__values">
  *                 <label class="seocart-pill">
  *                     <input class="seocart-pill__input" type="radio" name="…" value="250g" autocomplete="off" checked>
@@ -76,7 +78,7 @@ final class VariantPicker {
 
 		foreach ( $product['axes'] as $axis ) {
 			$markup .= '<fieldset class="seocart-options" ' . wp_interactivity_data_wp_context( array( 'axis' => $axis['key'] ) ) . '>'
-				. '<legend class="seocart-options__legend">' . esc_html( $axis['label'] ) . ' <span class="seocart-options__current" data-wp-text="state.axisValueLabel">' . esc_html( ProductState::valueLabel( $product, $axis['key'] ) ) . '</span></legend>'
+				. '<legend class="seocart-options__legend">' . esc_html( $axis['label'] ) . ' <span class="seocart-options__separator" aria-hidden="true">&middot;</span> <span class="seocart-options__current" data-wp-text="state.axisValueLabel">' . esc_html( ProductState::valueLabel( $product, $axis['key'] ) ) . '</span></legend>'
 				. '<div class="seocart-options__values">';
 
 			foreach ( $axis['values'] as $value ) {

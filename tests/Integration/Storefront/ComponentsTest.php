@@ -83,7 +83,7 @@ final class ComponentsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests the picker of two axes: a fieldset each, in order, its legend naming the selected value, every value a radio button with the default checked.
+	 * Tests the picker of two axes: a fieldset each, in order, its legend naming the selected value after a dot hidden from assistive technology, every value a radio button with the default checked.
 	 *
 	 * @since 0.2.0
 	 */
@@ -95,8 +95,8 @@ final class ComponentsTest extends WP_UnitTestCase {
 		$this->assertSame( 2, substr_count( $markup, ' checked ' ) );
 		$this->assertSame( 5, substr_count( $markup, ' autocomplete="off" ' ), 'No radio button is restored by the browser.' );
 		$this->assertSame( 5, substr_count( $markup, ' data-wp-bind--checked="state.valueSelected" ' ), 'Every radio button is checked by the selection.' );
-		$this->assertStringContainsString( '<legend class="seocart-options__legend">Size <span class="seocart-options__current" data-wp-text="state.axisValueLabel">250 g</span></legend>', $markup );
-		$this->assertStringContainsString( '<legend class="seocart-options__legend">Grind <span class="seocart-options__current" data-wp-text="state.axisValueLabel">Whole bean</span></legend>', $markup );
+		$this->assertStringContainsString( '<legend class="seocart-options__legend">Size <span class="seocart-options__separator" aria-hidden="true">&middot;</span> <span class="seocart-options__current" data-wp-text="state.axisValueLabel">250 g</span></legend>', $markup );
+		$this->assertStringContainsString( '<legend class="seocart-options__legend">Grind <span class="seocart-options__separator" aria-hidden="true">&middot;</span> <span class="seocart-options__current" data-wp-text="state.axisValueLabel">Whole bean</span></legend>', $markup );
 		$this->assertStringContainsString( '<input class="seocart-pill__input" type="radio" name="seocart-41-size" value="250g" autocomplete="off" checked data-wp-bind--checked="state.valueSelected" data-wp-on--change="actions.select">', $markup );
 		$this->assertStringContainsString( '<label class="seocart-pill" data-wp-context=\'{"value":"1kg"}\' data-wp-class--is-unavailable="state.valueUnavailable"><input class="seocart-pill__input" type="radio" name="seocart-41-size" value="1kg" autocomplete="off" data-wp-bind--checked="state.valueSelected" data-wp-on--change="actions.select"><span class="seocart-pill__swatch" aria-hidden="true" style="background-color:#7a4b2a"></span><span class="seocart-pill__label">1 kg</span>', $markup );
 		$this->assertLessThan( strpos( $markup, 'Grind' ), strpos( $markup, 'Size' ), 'The axes are in the product\'s order.' );

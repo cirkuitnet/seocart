@@ -465,6 +465,17 @@ for ( const width of WIDTHS ) {
 			await expect(
 				page.locator( '.seocart-options__current' )
 			).toHaveText( [ '250 g', 'Light' ] );
+
+			// The legend reads "Size · 250 g"; assistive technology reads "Size 250 g".
+			await expect(
+				page.locator( '.seocart-options__legend' )
+			).toHaveText( [ 'Size · 250 g', 'Roast · Light' ] );
+			await expect(
+				page.getByRole( 'group', { name: 'Size 250 g', exact: true } )
+			).toBeVisible();
+			await expect(
+				page.getByRole( 'group', { name: 'Roast Light', exact: true } )
+			).toBeVisible();
 			await expect( button ).toHaveText( 'Add to cart' );
 			await expect( button ).toHaveAttribute( 'aria-disabled', 'false' );
 			await expect( status ).toBeEmpty();

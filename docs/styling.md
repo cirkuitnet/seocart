@@ -62,6 +62,7 @@ on the element it describes. Other elements inside a component have no stable na
 | `seocart-variant-picker`        | component |                       | A product's options                                                                         |
 | `seocart-options`               | component |                       | One option axis: a fieldset                                                                 |
 | `seocart-options__legend`       | part      | `seocart-options`     | The axis's name                                                                             |
+| `seocart-options__separator`    | part      | `seocart-options`     | The dot between the axis's name and the value selected, hidden from assistive technology    |
 | `seocart-options__current`      | part      | `seocart-options`     | The value selected on the axis, after its name                                              |
 | `seocart-options__values`       | part      | `seocart-options`     | The axis's values                                                                           |
 | `seocart-pill`                  | component |                       | One option value: a radio button in a label                                                 |

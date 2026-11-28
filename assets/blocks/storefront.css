@@ -136,6 +136,7 @@
 	font-weight: var(--seocart-heading-weight);
 }
 
+.seocart-options__separator,
 .seocart-options__current {
 	color: var(--seocart-color-muted);
 	font-weight: 400;
