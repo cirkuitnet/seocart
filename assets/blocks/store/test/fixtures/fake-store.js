@@ -1,6 +1,7 @@
 /**
  * A scripted Store API for the store module's tests: a `fetch` that keeps one cart, refuses a write
- * based on a version the cart has left, asks a logged-in shopper's write for its nonce, and can lose
+ * based on a version the cart has left, refuses one based on a cart it does not have (`expire()`
+ * drops the cart, as its expiry does), asks a logged-in shopper's write for its nonce, and can lose
  * the answer of a write it applied, as a network can.
  */
 
@@ -87,6 +88,14 @@ export function createFakeStore( {
 
 		const body = JSON.parse( init.body );
 
+		if ( 0 === store.version && body.cart_version > 0 ) {
+			return response( 404, {
+				code: 'cart.not_found',
+				message: 'gone',
+				data: { status: 404 },
+			} );
+		}
+
 		if ( store.staleAlways || body.cart_version !== store.version ) {
 			return response( 409, {
 				code: 'cart.version_stale',
@@ -121,6 +130,12 @@ export function createFakeStore( {
 		}
 
 		return response( 200, cart(), loggedIn ? { 'X-WP-Nonce': NONCE } : {} );
+	};
+
+	// The cart expires: the store has none, and a write based on it is refused as not found.
+	store.expire = () => {
+		store.version = 0;
+		store.lines = [];
 	};
 
 	store.fetch = async ( url, init = {} ) => {

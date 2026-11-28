@@ -10,9 +10,14 @@
  *   current version. "Add two of this" means the same whatever else the cart holds, so the add is
  *   sent once more at that version. A second stale answer is not resent: the cart is read and the
  *   shopper told it changed.
+ * - `cart.not_found` as the first answer of an add based on a cart: the cart held has expired or is
+ *   gone, and the store changed nothing. The cart held is forgotten and the add sent once more at
+ *   version 0, which starts a new cart. A second refusal is not resent: it is said.
  * - No answer: the write may or may not have been applied, so it is never resent. The cart is read;
  *   when the read answers, the cart shown is the truth and the shopper is told the add could not be
  *   confirmed, and when it does not, that something went wrong.
+ *
+ * So an add is sent at most twice, and sent again only after a refusal, which applied nothing.
  *
  * What the shopper is told is a notice, the name of a sentence of the store's configuration with
  * its values (notice.js), or a sentence the store's answer carries; the queue holds no words.
@@ -31,13 +36,21 @@ import { notice } from './notice';
 export const STALE = 'cart.version_stale';
 
 /**
- * Tells whether an answer is a refusal for the version.
+ * The refusal of a write based on a cart that has expired or is gone.
+ *
+ * @type {string}
+ */
+export const GONE = 'cart.not_found';
+
+/**
+ * Tells whether an answer is the store's refusal with a code: an answer, so nothing was applied.
  *
  * @param {Object} answer The answer.
- * @return {boolean} True for `cart.version_stale`.
+ * @param {string} code   The refusal's code.
+ * @return {boolean} True for that refusal.
  */
-function stale( answer ) {
-	return ! answer.network && STALE === answer.body?.code;
+function refused( answer, code ) {
+	return ! answer.network && code === answer.body?.code;
 }
 
 /**
@@ -71,10 +84,11 @@ export function refusal( answer ) {
  * @param {Object}   options.client The Store API client (client.js).
  * @param {Function} options.held   Returns the cart held, or null when none is.
  * @param {Function} options.adopt  Receives a cart answer newer than the one held.
+ * @param {Function} options.forget Forgets the cart held, which the store no longer has.
  * @return {{add: function(Array): Promise<Object>, read: function(): Promise<Object>}} The queue. Each
  *         call resolves to `{ ok: true, cart }` or `{ ok: false, notice }`.
  */
-export function createQueue( { client, held, adopt } ) {
+export function createQueue( { client, held, adopt, forget } ) {
 	let tail = Promise.resolve();
 
 	/**
@@ -143,7 +157,7 @@ export function createQueue( { client, held, adopt } ) {
 			return { ok: true, cart: answer.body };
 		}
 
-		if ( stale( answer ) ) {
+		if ( refused( answer, STALE ) ) {
 			await read();
 
 			return { ok: false, notice: notice( 'cart_changed' ) };
@@ -153,27 +167,34 @@ export function createQueue( { client, held, adopt } ) {
 	};
 
 	/**
-	 * Adds lines, sent again once at the cart's current version after a first stale answer.
+	 * Adds lines: sent again once at the cart's current version after a first stale answer, or at
+	 * version 0 after a first answer that the cart it was based on is gone.
 	 *
 	 * @param {Array<Object>} lines The lines: `{ variant_id, quantity }`.
 	 * @return {Promise<Object>} What it came to.
 	 */
 	const add = async ( lines ) => {
-		const answer = await client.send( 'POST', '/cart/lines', {
-			lines,
-			cart_version: held()?.version ?? 0,
-		} );
+		const send = ( version ) =>
+			client.send( 'POST', '/cart/lines', {
+				lines,
+				cart_version: version,
+			} );
+		const version = held()?.version ?? 0;
+		const answer = await send( version );
 
-		if ( ! stale( answer ) ) {
-			return settle( answer );
+		if ( refused( answer, STALE ) ) {
+			return settle(
+				await send( answer.body.data.details.current_version )
+			);
 		}
 
-		return settle(
-			await client.send( 'POST', '/cart/lines', {
-				lines,
-				cart_version: answer.body.data.details.current_version,
-			} )
-		);
+		if ( 0 !== version && refused( answer, GONE ) ) {
+			forget();
+
+			return settle( await send( 0 ) );
+		}
+
+		return settle( answer );
 	};
 
 	return {

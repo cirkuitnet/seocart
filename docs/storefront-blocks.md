@@ -83,7 +83,10 @@ every sentence the storefront's modules show. Nothing in it depends on the visit
 
 The store sends every request to the Store API. One write is out at a time, carrying the version of the cart
 held, or 0 when none is. An add refused because the cart's version moved on is sent once more, at the version
-the refusal names. A write that gets no answer is never sent again: the cart is read instead. For a
+the refusal names. An add refused because the cart it was based on has expired or is gone (`cart.not_found`)
+is sent once more at version 0, which starts a new cart, and the cart held is forgotten. An add is sent again
+once at most, and only after a refusal. A write that gets no answer is never sent again: the cart is read
+instead. For a
 logged-in shopper, a write refused for want of a REST nonce fetches one from WordPress's `rest-nonce` action
 and is sent once more with it; the nonce is held in memory only.
 

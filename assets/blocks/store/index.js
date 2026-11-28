@@ -75,6 +75,10 @@ function cartQueue() {
 				state.cart = cart;
 				state.cartStatus = 'ready';
 			},
+			forget: () => {
+				state.cart = null;
+				state.cartStatus = 'unknown';
+			},
 		} );
 	}
 

@@ -92,6 +92,25 @@ test( 'a refused add holds its notice; the next add clears it', async () => {
 	expect( seocartStore.state.cart.version ).toBe( 2 );
 } );
 
+test( 'an add whose cart has expired starts a new cart, which the state then holds', async () => {
+	api.expire();
+
+	const outcome = await seocartStore.actions.addLines( [
+		{ variant_id: 9, quantity: 1 },
+	] );
+
+	expect( outcome.ok ).toBe( true );
+	expect( seocartStore.state.cart.version ).toBe( 1 );
+	expect( seocartStore.state.cart.lines ).toEqual( [
+		{ line_identity: 'line-9', variant_id: 9, quantity: 1 },
+	] );
+	expect( seocartStore.state.cartStatus ).toBe( 'ready' );
+	expect( seocartStore.state.lastAdded ).toEqual( {
+		variantId: 9,
+		quantity: 1,
+	} );
+} );
+
 test( 'a read says how it went', async () => {
 	const reading = seocartStore.actions.readCart();
 

@@ -14,7 +14,13 @@
  * - adopt every answer whatever its version (take() adopts always): the older answer's case shows
  *   the cart going back;
  * - skip the nonce step (client.js's send() returns the first answer): the subscriber's add ends in
- *   `store_api.nonce_missing`'s refusal.
+ *   `store_api.nonce_missing`'s refusal;
+ * - never resend after a first `cart.not_found` (in add(), settle that answer): the expired cart's
+ *   add fails;
+ * - resend at 0 without forgetting the cart held (in add(), drop `forget()`): the new cart is not
+ *   taken;
+ * - resend after a second refusal too (in add(), resend at 0 while the answer is `cart.not_found`):
+ *   the case of the add resent once only does not end, or sends a third time.
  */
 
 /**
@@ -43,6 +49,9 @@ function queueOver( store, cart = null ) {
 			held: () => held,
 			adopt: ( taken ) => {
 				held = taken;
+			},
+			forget: () => {
+				held = null;
 			},
 		} ),
 		held: () => held,
@@ -117,6 +126,105 @@ test( 'a second stale answer is not sent again: the cart is read and the shopper
 		'POST seocart/store/v1/cart/lines @3',
 		'GET seocart/store/v1/cart',
 	] );
+} );
+
+test( 'an add based on a cart that has expired is sent once more at version 0, and the new cart is taken', async () => {
+	const store = createFakeStore();
+	const { queue, held } = queueOver( store, {
+		version: 2,
+		lines: [ { line_identity: 'line-9', variant_id: 9, quantity: 1 } ],
+	} );
+
+	const outcome = await queue.add( ADD );
+
+	expect( outcome.ok ).toBe( true );
+	expect( requests( store ) ).toEqual( [
+		'POST seocart/store/v1/cart/lines @2',
+		'POST seocart/store/v1/cart/lines @0',
+	] );
+	expect( held().version ).toBe( 1 );
+	expect( held().lines ).toEqual( [
+		{ line_identity: 'line-7', variant_id: 7, quantity: 2 },
+	] );
+} );
+
+test( 'an add whose cart is gone is resent once only: a second refusal is said, and not sent again', async () => {
+	const store = createFakeStore();
+	const { queue, held } = queueOver( store, { version: 2, lines: [] } );
+
+	store.refuse = { status: 404, body: { code: 'cart.not_found' } };
+
+	expect( await queue.add( ADD ) ).toEqual( {
+		ok: false,
+		notice: { key: 'failed', values: {} },
+	} );
+	expect( requests( store ) ).toEqual( [
+		'POST seocart/store/v1/cart/lines @2',
+		'POST seocart/store/v1/cart/lines @0',
+	] );
+	expect( held() ).toBeNull();
+} );
+
+test( 'an add sent at version 0 and answered that the cart is gone is not sent again', async () => {
+	const store = createFakeStore();
+	const { queue } = queueOver( store );
+
+	store.refuse = { status: 404, body: { code: 'cart.not_found' } };
+
+	expect( await queue.add( ADD ) ).toEqual( {
+		ok: false,
+		notice: { key: 'failed', values: {} },
+	} );
+	expect( requests( store ) ).toEqual( [
+		'POST seocart/store/v1/cart/lines @0',
+	] );
+} );
+
+test( 'an add is sent once more at most: after a stale answer, a cart gone is said and not sent a third time', async () => {
+	const store = createFakeStore( { version: 3 } );
+	const { queue } = queueOver( store, { version: 2, lines: [] } );
+	const fetch = store.fetch;
+
+	// The cart expires between the stale answer and the add sent again.
+	store.fetch = async ( url, init = {} ) => {
+		const answer = await fetch( url, init );
+
+		if ( 409 === answer.status ) {
+			store.expire();
+		}
+
+		return answer;
+	};
+
+	expect( await queue.add( ADD ) ).toEqual( {
+		ok: false,
+		notice: { key: 'failed', values: {} },
+	} );
+	expect( requests( store ) ).toEqual( [
+		'POST seocart/store/v1/cart/lines @2',
+		'POST seocart/store/v1/cart/lines @3',
+	] );
+} );
+
+test( 'an add sent at version 0 for a cart gone, whose answer is lost, is not sent again: the cart read shows it once', async () => {
+	const store = createFakeStore();
+	const { queue, held } = queueOver( store, { version: 2, lines: [] } );
+
+	store.lose = 1;
+
+	expect( await queue.add( ADD ) ).toEqual( {
+		ok: false,
+		notice: { key: 'unconfirmed', values: {} },
+	} );
+	expect( requests( store ) ).toEqual( [
+		'POST seocart/store/v1/cart/lines @2',
+		'POST seocart/store/v1/cart/lines @0',
+		'GET seocart/store/v1/cart',
+	] );
+	expect( store.lines ).toEqual( [
+		{ line_identity: 'line-7', variant_id: 7, quantity: 2 },
+	] );
+	expect( held().version ).toBe( 1 );
 } );
 
 test( 'a write whose answer is lost is never sent again: the cart read shows it once', async () => {
