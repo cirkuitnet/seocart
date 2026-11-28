@@ -10,7 +10,6 @@
 /**
  * WordPress dependencies
  */
-/* eslint-disable import/no-unresolved, import/no-extraneous-dependencies */
 import { MediaUpload, MediaUploadCheck } from '@wordpress/block-editor';
 import {
 	Button,
@@ -27,7 +26,6 @@ import { store as coreStore } from '@wordpress/core-data';
 import { useSelect } from '@wordpress/data';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
-/* eslint-enable import/no-unresolved, import/no-extraneous-dependencies */
 
 /**
  * Internal dependencies

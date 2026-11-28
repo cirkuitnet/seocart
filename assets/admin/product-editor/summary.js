@@ -9,11 +9,9 @@
 /**
  * WordPress dependencies
  */
-/* eslint-disable import/no-unresolved, import/no-extraneous-dependencies */
 import { useSelect } from '@wordpress/data';
 import { PluginDocumentSettingPanel } from '@wordpress/editor';
 import { __, sprintf } from '@wordpress/i18n';
-/* eslint-enable import/no-unresolved, import/no-extraneous-dependencies */
 
 /**
  * Internal dependencies

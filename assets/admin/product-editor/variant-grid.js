@@ -8,11 +8,9 @@
 /**
  * WordPress dependencies
  */
-/* eslint-disable import/no-unresolved, import/no-extraneous-dependencies */
 import { Button, CheckboxControl, VisuallyHidden } from '@wordpress/components';
 import { memo } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
-/* eslint-enable import/no-unresolved, import/no-extraneous-dependencies */
 
 /**
  * Internal dependencies

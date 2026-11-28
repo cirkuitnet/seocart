@@ -5,11 +5,9 @@
 /**
  * WordPress dependencies
  */
-/* eslint-disable import/no-unresolved, import/no-extraneous-dependencies */
 import { Card, CardBody, CardHeader } from '@wordpress/components';
 import { useInstanceId } from '@wordpress/compose';
 import { __ } from '@wordpress/i18n';
-/* eslint-enable import/no-unresolved, import/no-extraneous-dependencies */
 
 /**
  * Internal dependencies

@@ -9,11 +9,9 @@
 /**
  * WordPress dependencies
  */
-/* eslint-disable import/no-unresolved, import/no-extraneous-dependencies */
 import apiFetch from '@wordpress/api-fetch';
 import { useEffect, useSyncExternalStore } from '@wordpress/element';
 import { addQueryArgs } from '@wordpress/url';
-/* eslint-enable import/no-unresolved, import/no-extraneous-dependencies */
 
 /**
  * Internal dependencies

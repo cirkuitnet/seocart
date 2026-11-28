@@ -15,13 +15,11 @@
  *
  * WordPress's own scripts: the build leaves them out and lists them in the .asset.json file.
  */
-/* eslint-disable import/no-unresolved, import/no-extraneous-dependencies */
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { createBlock } from '@wordpress/blocks';
 import { useRegistry, useSelect } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { useEffect } from '@wordpress/element';
-/* eslint-enable import/no-unresolved, import/no-extraneous-dependencies */
 
 /**
  * Internal dependencies

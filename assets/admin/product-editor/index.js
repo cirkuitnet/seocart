@@ -30,7 +30,6 @@
  * WordPress's own scripts: the build leaves them out and lists them in the .asset.json file, and
  * WordPress loads them before this one, so none of them is installed or listed as a package.
  */
-/* eslint-disable import/no-unresolved, import/no-extraneous-dependencies */
 import {
 	store as blockEditorStore,
 	useBlockProps,
@@ -48,7 +47,6 @@ import { useEffect } from '@wordpress/element';
 import { addFilter } from '@wordpress/hooks';
 import { __ } from '@wordpress/i18n';
 import { registerPlugin } from '@wordpress/plugins';
-/* eslint-enable import/no-unresolved, import/no-extraneous-dependencies */
 
 /**
  * Internal dependencies

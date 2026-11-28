@@ -5,10 +5,8 @@
 /**
  * WordPress dependencies
  */
-/* eslint-disable import/no-unresolved, import/no-extraneous-dependencies */
 import { SelectControl } from '@wordpress/components';
 import { forwardRef } from '@wordpress/element';
-/* eslint-enable import/no-unresolved, import/no-extraneous-dependencies */
 
 /**
  * The select.

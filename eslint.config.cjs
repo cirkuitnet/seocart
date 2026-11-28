@@ -19,6 +19,21 @@ module.exports = [
 	},
 	...defaultConfig,
 	{
+		// WordPress's own scripts: the build leaves every `@wordpress/*` import in the browser source
+		// out and lists it in the .asset.json file, and WordPress loads it before ours, so none is
+		// installed or listed as a package. A pattern, not a list, so a new import needs no entry here
+		// and no disable. `import/internal-regex` makes the extraneous-dependencies rule skip them
+		// (it reports only external packages); `ignore` makes the unresolved rule skip them. The
+		// Node tools and the tests keep both rules: what they import from `@wordpress/*` is installed.
+		files: [ 'assets/**/*.{js,jsx,ts,tsx}' ],
+		settings: {
+			'import/internal-regex': '^@wordpress/',
+		},
+		rules: {
+			'import/no-unresolved': [ 'error', { ignore: [ '^@wordpress/' ] } ],
+		},
+	},
+	{
 		// Command-line tools run under Node, not in a browser, and report to the console.
 		files: [ 'bin/**/*.js', '*.config.{js,cjs,mjs}' ],
 		languageOptions: {
