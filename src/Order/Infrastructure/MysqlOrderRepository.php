@@ -23,6 +23,7 @@ use SEOCart\Order\Domain\NewOrder;
 use SEOCart\Order\Domain\NewTaxComponent;
 use SEOCart\Order\Domain\OrderAccess;
 use SEOCart\Order\Domain\OrderChannel;
+use SEOCart\Order\Domain\OrderDisplay;
 use SEOCart\Order\Domain\OrderLineView;
 use SEOCart\Order\Domain\OrderRepository;
 use SEOCart\Order\Domain\OrderStatus;
@@ -37,6 +38,7 @@ use SEOCart\Order\Domain\StoredAmount;
 use SEOCart\Order\Domain\StoredTaxComponent;
 use SEOCart\Support\Address;
 use SEOCart\Support\Currency;
+use SEOCart\Support\DisplayTotals;
 use SEOCart\Support\IdGenerator;
 use SEOCart\Support\Locale;
 use SEOCart\Support\Money;
@@ -78,7 +80,7 @@ final class MysqlOrderRepository implements OrderRepository {
 	 * 0 stands for no fulfilment location, and -1 for no transfer's days: 0 days is a value.
 	 *
 	 * @since 0.1.0
-	 * @since 0.2.0 The fulfilment location and the days a transfer adds.
+	 * @since 0.2.0 The fulfilment location and the days a transfer adds. The totals' rows with tax.
 	 *
 	 * @var string
 	 */
@@ -87,7 +89,9 @@ final class MysqlOrderRepository implements OrderRepository {
 		. 'locale = %s, market_id = NULLIF( %d, 0 ), fulfilment_location_id = NULLIF( %d, 0 ), transfer_lead_days = NULLIF( %d, -1 ), '
 		. "tax_display_mode_snapshot = NULLIF( %s, '' ), cross_zone_policy_snapshot = %s, tax_rounding_mode_snapshot = %s, "
 		. 'subtotal_minor = %d, discount_total_minor = %d, shipping_total_minor = %d, fee_total_minor = %d, tax_total_minor = %d, grand_total_minor = %d, due_minor = %d, '
+		. 'subtotal_gross_minor = %d, discount_total_gross_minor = %d, shipping_total_gross_minor = %d, fee_total_gross_minor = %d, '
 		. 'base_subtotal_minor = %d, base_discount_total_minor = %d, base_shipping_total_minor = %d, base_fee_total_minor = %d, base_tax_total_minor = %d, base_grand_total_minor = %d, '
+		. 'base_subtotal_gross_minor = %d, base_discount_total_gross_minor = %d, base_shipping_total_gross_minor = %d, base_fee_total_gross_minor = %d, '
 		. "hold_group = NULLIF( %s, '' ), access_key_hash = %s, access_key_expires_at = UTC_TIMESTAMP() + INTERVAL %d SECOND, "
 		. "client_ip = NULLIF( %s, '' ), user_agent = NULLIF( %s, '' ), correlation_id = NULLIF( %s, '' ), "
 		. 'placed_at = UTC_TIMESTAMP(), created_at = UTC_TIMESTAMP(6), updated_at = UTC_TIMESTAMP(6)';
@@ -96,14 +100,15 @@ final class MysqlOrderRepository implements OrderRepository {
 	 * One line; INSERT_LINES sends it once per line as one statement.
 	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The line before discounts, without tax and with it.
 	 *
 	 * @var string
 	 */
 	public const INSERT_LINE = 'INSERT INTO {order_lines} ( order_id, line_uuid, variant_id, product_id, sku_snapshot, title_snapshot, variant_label_snapshot, locale_snapshot, '
 		. 'quantity, unit_amount_basis, unit_price_minor, unit_price_gross_minor, unit_compare_at_minor, '
-		. 'line_subtotal_minor, line_discount_minor, line_net_minor, line_tax_minor, line_gross_minor, line_total_minor, currency, base_currency, '
+		. 'line_subtotal_minor, line_subtotal_net_minor, line_subtotal_gross_minor, line_discount_minor, line_net_minor, line_tax_minor, line_gross_minor, line_total_minor, currency, base_currency, '
 		. 'base_line_net_minor, base_line_discount_minor, base_line_tax_minor, base_line_gross_minor, tax_class_snapshot, is_taxable, price_source, sort_order, created_at ) '
-		. "VALUES ( %d, %s, %d, %d, %s, %s, %s, %s, %d, %s, %d, %d, NULLIF( %d, 0 ), %d, %d, %d, %d, %d, %d, %s, %s, %d, %d, %d, %d, NULLIF( %s, '' ), %d, %s, %d, UTC_TIMESTAMP(6) )";
+		. "VALUES ( %d, %s, %d, %d, %s, %s, %s, %s, %d, %s, %d, %d, NULLIF( %d, 0 ), %d, %d, %d, %d, %d, %d, %d, %d, %s, %s, %d, %d, %d, %d, NULLIF( %s, '' ), %d, %s, %d, UTC_TIMESTAMP(6) )";
 
 	/**
 	 * The ids the order's lines were given, by their uuids: the one read after the lines' insert.
@@ -180,12 +185,15 @@ final class MysqlOrderRepository implements OrderRepository {
 	 * A totals snapshot, as the order's current one.
 	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The totals' rows with tax.
 	 *
 	 * @var string
 	 */
 	public const INSERT_TOTALS = 'INSERT INTO {order_totals} SET order_id = %d, version = %d, is_current = 1, currency = %s, base_currency = %s, conversion_context_id = %d, '
 		. 'subtotal_minor = %d, discount_total_minor = %d, shipping_total_minor = %d, fee_total_minor = %d, tax_total_minor = %d, grand_total_minor = %d, '
+		. 'subtotal_gross_minor = %d, discount_total_gross_minor = %d, shipping_total_gross_minor = %d, fee_total_gross_minor = %d, '
 		. 'base_subtotal_minor = %d, base_discount_total_minor = %d, base_shipping_total_minor = %d, base_fee_total_minor = %d, base_tax_total_minor = %d, base_grand_total_minor = %d, '
+		. 'base_subtotal_gross_minor = %d, base_discount_total_gross_minor = %d, base_shipping_total_gross_minor = %d, base_fee_total_gross_minor = %d, '
 		. "tax_rounding_mode = %s, price_entry_mode = %s, cross_zone_policy = %s, tax_display_mode = NULLIF( %s, '' ), market_id = NULLIF( %d, 0 ), "
 		. 'locale = %s, rate_version = NULLIF( %d, 0 ), trace_json = %s, created_at = UTC_TIMESTAMP(6)';
 
@@ -387,22 +395,26 @@ final class MysqlOrderRepository implements OrderRepository {
 	 * The order row a storefront shows, by uuid.
 	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The mode the order was shown in, and its rows with tax.
 	 *
 	 * @var string
 	 */
 	public const FIND_ORDER = 'SELECT id, uuid, order_number, status, payment_status, fulfillment_status, channel, currency, locale, email, customer_id, '
-		. 'subtotal_minor, discount_total_minor, shipping_total_minor, fee_total_minor, tax_total_minor, grand_total_minor, paid_minor, refunded_minor, due_minor, placed_at, transfer_lead_days '
+		. 'subtotal_minor, discount_total_minor, shipping_total_minor, fee_total_minor, tax_total_minor, grand_total_minor, paid_minor, refunded_minor, due_minor, placed_at, transfer_lead_days, '
+		. 'tax_display_mode_snapshot, subtotal_gross_minor, discount_total_gross_minor, shipping_total_gross_minor, fee_total_gross_minor '
 		. 'FROM {orders} WHERE uuid = %s';
 
 	/**
 	 * The order's lines, from their snapshots, in their order.
 	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The line before discounts, without tax and with it.
 	 *
 	 * @var string
 	 */
 	public const FIND_LINES = 'SELECT id, line_uuid, sku_snapshot, title_snapshot, variant_label_snapshot, quantity, unit_amount_basis, unit_price_minor, '
-		. 'line_subtotal_minor, line_discount_minor, line_net_minor, line_tax_minor, line_gross_minor, line_total_minor FROM {order_lines} WHERE order_id = %d ORDER BY sort_order';
+		. 'line_subtotal_minor, line_subtotal_net_minor, line_subtotal_gross_minor, line_discount_minor, line_net_minor, line_tax_minor, line_gross_minor, line_total_minor '
+		. 'FROM {order_lines} WHERE order_id = %d ORDER BY sort_order';
 
 	/**
 	 * Every option of the order's lines, in the lines' order and then the options'.
@@ -770,6 +782,8 @@ final class MysqlOrderRepository implements OrderRepository {
 				$line->unitPriceGross->minorUnits(),
 				null === $line->unitCompareAt ? 0 : $line->unitCompareAt->minorUnits(),
 				$line->lineSubtotal->minorUnits(),
+				$line->lineSubtotalNet->minorUnits(),
+				$line->lineSubtotalGross->minorUnits(),
 				$line->lineDiscount->minorUnits(),
 				$line->amount->net()->minorUnits(),
 				$line->amount->tax()->minorUnits(),
@@ -993,6 +1007,7 @@ final class MysqlOrderRepository implements OrderRepository {
 			$order->baseCurrency()->code(),
 			$conversionContextId,
 			...self::minorUnits( $totals->subtotal, $totals->discountTotal, $totals->shippingTotal, $totals->feeTotal, $totals->taxTotal, $totals->grandTotal ),
+			...self::minorUnits( $totals->subtotalGross, $totals->discountTotalGross, $totals->shippingTotalGross, $totals->feeTotalGross ),
 			...self::minorUnits( ...$totals->baseAmounts() ),
 			...array(
 				$totals->taxRoundingMode,
@@ -1330,7 +1345,11 @@ final class MysqlOrderRepository implements OrderRepository {
 	/**
 	 * Reads an order for showing it: four reads, whatever the number of lines.
 	 *
+	 * The rows it is printed with, and each line's figure among them, are built from what the reads
+	 * return (display()).
+	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The rows it is printed with.
 	 *
 	 * @param string $uuid The public identifier.
 	 * @return OrderView|null The order, or null when there is none; a string that is not a UUID names none.
@@ -1349,6 +1368,10 @@ final class MysqlOrderRepository implements OrderRepository {
 		foreach ( $this->statements->rows( self::FIND_ADDRESSES, $orderId ) as $address ) {
 			$addresses[ (string) $address['role'] ] = self::address( $address );
 		}
+
+		$options = $this->lineOptions( $orderId );
+		$lines   = $this->statements->rows( self::FIND_LINES, $orderId );
+		$display = self::display( $row, $lines, $money );
 
 		return new OrderView(
 			(string) $row['uuid'],
@@ -1371,9 +1394,10 @@ final class MysqlOrderRepository implements OrderRepository {
 			$money( $row['refunded_minor'] ),
 			$money( $row['due_minor'] ),
 			new \DateTimeImmutable( (string) $row['placed_at'], new \DateTimeZone( 'UTC' ) ),
-			$this->lineViews( $orderId, $money ),
+			self::lineViews( $lines, $options, $money, $display['lines'] ),
 			$addresses[ self::BILLING ],
 			$addresses[ self::SHIPPING ] ?? null,
+			$display['totals'],
 			null === $row['transfer_lead_days'] ? null : (int) $row['transfer_lead_days']
 		);
 	}
@@ -1778,25 +1802,43 @@ final class MysqlOrderRepository implements OrderRepository {
 	}
 
 	/**
-	 * Reads an order's lines and their options: two reads.
+	 * Reads the options of an order's lines: one read.
 	 *
-	 * @since 0.1.0
+	 * @since 0.2.0
 	 *
-	 * @param int      $orderId The order.
-	 * @param \Closure $money   Builds an amount in the order's currency from a column's value.
-	 * @return list<OrderLineView> The lines, in their order.
-	 *
-	 * @phpstan-param \Closure(mixed): Money $money
+	 * @param int $orderId The order.
+	 * @return array<int, list<LineOption>> Each line's options, in their order, by the line's id.
 	 */
-	private function lineViews( int $orderId, \Closure $money ): array {
+	private function lineOptions( int $orderId ): array {
 		$options = array();
 
 		foreach ( $this->statements->rows( self::FIND_LINE_OPTIONS, $orderId ) as $row ) {
 			$options[ (int) $row['order_line_id'] ][] = new LineOption( (string) $row['axis_key_snapshot'], (string) $row['axis_label_snapshot'], (string) $row['value_key_snapshot'], (string) $row['value_label_snapshot'] );
 		}
 
+		return $options;
+	}
+
+	/**
+	 * Builds an order's lines from their rows, with their options and the figure each is printed with.
+	 *
+	 * @since 0.1.0
+	 * @since 0.2.0 Takes the rows, the options and each line's figure, which findByUuid() read and built.
+	 *
+	 * @param array    $rows     The lines' rows, as FIND_LINES reads them, in their order.
+	 * @param array    $options  Each line's options, by the line's id.
+	 * @param \Closure $money    Builds an amount in the order's currency from a column's value.
+	 * @param Money[]  $displays Each line's figure among the order's rows, in the lines' order.
+	 * @return list<OrderLineView> The lines, in their order.
+	 *
+	 * @phpstan-param list<array<string, mixed>>  $rows
+	 * @phpstan-param array<int, list<LineOption>> $options
+	 * @phpstan-param \Closure(mixed): Money      $money
+	 * @phpstan-param list<Money>                 $displays
+	 */
+	private static function lineViews( array $rows, array $options, \Closure $money, array $displays ): array {
 		return array_map(
-			static fn( array $row ): OrderLineView => new OrderLineView(
+			static fn( array $row, Money $display ): OrderLineView => new OrderLineView(
 				(string) $row['line_uuid'],
 				(string) $row['sku_snapshot'],
 				(string) $row['title_snapshot'],
@@ -1806,12 +1848,64 @@ final class MysqlOrderRepository implements OrderRepository {
 				$money( $row['unit_price_minor'] ),
 				$money( $row['line_subtotal_minor'] ),
 				$money( $row['line_discount_minor'] ),
-				new TaxedMoney( $money( $row['line_net_minor'] ), $money( $row['line_tax_minor'] ), $money( $row['line_gross_minor'] ) ),
+				self::lineAmount( $row, $money ),
 				$money( $row['line_total_minor'] ),
-				$options[ (int) $row['id'] ] ?? array()
+				$options[ (int) $row['id'] ] ?? array(),
+				$display
 			),
-			$this->statements->rows( self::FIND_LINES, $orderId )
+			$rows,
+			$displays
 		);
+	}
+
+	/**
+	 * Builds the rows an order is printed with, and each line's figure among them, from what its reads return, through the one function that decides them (OrderDisplay::of()).
+	 *
+	 * A figure an order placed before it was kept does not have is NULL in its column, and null
+	 * here; so is the mode such an order did not record.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param array    $row   The order's row, as FIND_ORDER reads it.
+	 * @param array    $lines Its lines' rows, as FIND_LINES reads them, in their order.
+	 * @param \Closure $money Builds an amount in the order's currency from a column's value.
+	 * @return array{totals: DisplayTotals, lines: list<Money>} The rows, and each line's figure among them.
+	 *
+	 * @phpstan-param array<string, mixed>       $row
+	 * @phpstan-param list<array<string, mixed>> $lines
+	 * @phpstan-param \Closure(mixed): Money     $money
+	 */
+	private static function display( array $row, array $lines, \Closure $money ): array {
+		$kept = static fn( mixed $minor ): ?Money => null === $minor ? null : $money( $minor );
+
+		return OrderDisplay::of(
+			null === $row['tax_display_mode_snapshot'] ? null : (string) $row['tax_display_mode_snapshot'],
+			array(
+				'subtotal' => array( $money( $row['subtotal_minor'] ), $kept( $row['subtotal_gross_minor'] ) ),
+				'discount' => array( $money( $row['discount_total_minor'] ), $kept( $row['discount_total_gross_minor'] ) ),
+				'shipping' => array( $money( $row['shipping_total_minor'] ), $kept( $row['shipping_total_gross_minor'] ) ),
+				'fees'     => array( $money( $row['fee_total_minor'] ), $kept( $row['fee_total_gross_minor'] ) ),
+			),
+			$money( $row['tax_total_minor'] ),
+			$money( $row['grand_total_minor'] ),
+			array_map( static fn( array $line ): array => array( $kept( $line['line_subtotal_net_minor'] ), $kept( $line['line_subtotal_gross_minor'] ), self::lineAmount( $line, $money ) ), $lines )
+		);
+	}
+
+	/**
+	 * Builds a line's amount after its discounts from its row: net, tax and gross.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param array    $row   The line's row, as FIND_LINES reads it.
+	 * @param \Closure $money Builds an amount in the order's currency from a column's value.
+	 * @return TaxedMoney The amount.
+	 *
+	 * @phpstan-param array<string, mixed>   $row
+	 * @phpstan-param \Closure(mixed): Money $money
+	 */
+	private static function lineAmount( array $row, \Closure $money ): TaxedMoney {
+		return new TaxedMoney( $money( $row['line_net_minor'] ), $money( $row['line_tax_minor'] ), $money( $row['line_gross_minor'] ) );
 	}
 
 	/**

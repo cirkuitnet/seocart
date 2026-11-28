@@ -50,9 +50,11 @@ final readonly class NewOrderLine {
 	 * @param Money             $unitPriceGross  The unit price with tax, for display.
 	 * @param Money|null        $unitCompareAt   The compare-at unit price, or null for none.
 	 * @param Money             $lineSubtotal    The line before discounts, as authored.
+	 * @param Money             $lineSubtotalNet   The line before discounts, without tax, as the calculation produced it.
+	 * @param Money             $lineSubtotalGross The line before discounts, with tax, as the calculation produced it.
 	 * @param Money             $lineDiscount    The discounts applied to the line.
 	 * @param TaxedMoney        $amount          The line after discounts: net, tax and gross.
-	 * @param Money             $lineTotal       The line total shown on the order.
+	 * @param Money             $lineTotal       The line's gross after discounts.
 	 * @param Money             $baseLineDiscount The discounts, in the base currency.
 	 * @param TaxedMoney        $baseAmount      The line after discounts, in the base currency.
 	 * @param string|null       $taxClass        The tax class it was taxed under, or null for the standard class.
@@ -74,6 +76,8 @@ final readonly class NewOrderLine {
 		public Money $unitPriceGross,
 		public ?Money $unitCompareAt,
 		public Money $lineSubtotal,
+		public Money $lineSubtotalNet,
+		public Money $lineSubtotalGross,
 		public Money $lineDiscount,
 		public TaxedMoney $amount,
 		public Money $lineTotal,
@@ -108,11 +112,12 @@ final readonly class NewOrderLine {
 	 * Returns every amount of the line in the order's currency, its components' included.
 	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The line before discounts, without tax and with it.
 	 *
 	 * @return list<Money|TaxedMoney> The amounts.
 	 */
 	public function amounts(): array {
-		$amounts = array( $this->unitPrice, $this->unitPriceGross, $this->lineSubtotal, $this->lineDiscount, $this->amount, $this->lineTotal );
+		$amounts = array( $this->unitPrice, $this->unitPriceGross, $this->lineSubtotal, $this->lineSubtotalNet, $this->lineSubtotalGross, $this->lineDiscount, $this->amount, $this->lineTotal );
 
 		if ( null !== $this->unitCompareAt ) {
 			$amounts[] = $this->unitCompareAt;

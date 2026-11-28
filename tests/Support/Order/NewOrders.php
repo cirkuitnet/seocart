@@ -19,6 +19,7 @@ use SEOCart\Order\Domain\NewOrderLine;
 use SEOCart\Order\Domain\NewTaxComponent;
 use SEOCart\Order\Domain\OrderChannel;
 use SEOCart\Order\Domain\TotalsSnapshot;
+use SEOCart\Pricing\Domain\AmountBasis as PriceBasis;
 use SEOCart\Support\Address;
 use SEOCart\Support\ConversionContext;
 use SEOCart\Support\Currency;
@@ -26,6 +27,7 @@ use SEOCart\Support\Decimal;
 use SEOCart\Support\Locale;
 use SEOCart\Support\Money;
 use SEOCart\Support\TaxedMoney;
+use SEOCart\Tests\Support\Payment\RefundOrders;
 
 /**
  * The order document of a two-line checkout, as the calculation would have produced it.
@@ -35,7 +37,12 @@ use SEOCart\Support\TaxedMoney;
  * variant; shipping is a taxed adjustment. Each line and the shipping carry one tax component.
  * The figures are the calculation's, written out: a test compares what the order stored with
  * them. In another currency than the base, the rate is 1 base unit = 1.25 order units, and every
- * base figure is the order figure divided by 1.25, exactly.
+ * base figure is the order figure divided by 1.25, exactly. The order is recorded shown with tax:
+ * each line before its discounts is its amount less its discounts' taxed figures, and the rows
+ * with tax add up to the grand total.
+ *
+ * The other documents are priced by the calculation itself (pricedTenPercentOff()), and any
+ * document may be given another recorded mode (withTaxDisplay()).
  *
  * @since 0.1.0
  */
@@ -108,6 +115,8 @@ final class NewOrders {
 				unitPriceGross: self::money( $context, 550 ),
 				unitCompareAt: null,
 				lineSubtotal: self::money( $context, 500 ),
+				lineSubtotalNet: self::money( $context, 500 ),
+				lineSubtotalGross: self::money( $context, 550 ),
 				lineDiscount: self::money( $context, 0 ),
 				amount: self::taxed( $context, 500, 50 ),
 				lineTotal: self::money( $context, 550 ),
@@ -196,6 +205,8 @@ final class NewOrders {
 				unitPriceGross: self::money( $context, 1100 ),
 				unitCompareAt: self::money( $context, 1200 ),
 				lineSubtotal: self::money( $context, 2000 ),
+				lineSubtotalNet: self::money( $context, 2000 ),
+				lineSubtotalGross: self::money( $context, 2180 ),
 				lineDiscount: self::money( $context, 200 ),
 				amount: self::taxed( $context, 1800, 180 ),
 				lineTotal: self::money( $context, 1980 ),
@@ -220,6 +231,8 @@ final class NewOrders {
 				unitPriceGross: self::money( $context, 550 ),
 				unitCompareAt: null,
 				lineSubtotal: self::money( $context, 500 ),
+				lineSubtotalNet: self::money( $context, 500 ),
+				lineSubtotalGross: self::money( $context, 550 ),
 				lineDiscount: self::money( $context, 0 ),
 				amount: self::taxed( $context, 500, 50 ),
 				lineTotal: self::money( $context, 550 ),
@@ -277,7 +290,7 @@ final class NewOrders {
 	}
 
 	/**
-	 * Returns the totals: subtotal 2500, discount 200, shipping 500, tax 280, grand 3080.
+	 * Returns the totals: subtotal 2500, discount 200, shipping 500, tax 280, grand 3080; with tax, subtotal 2730, discount -200 and shipping 550.
 	 *
 	 * @since 0.1.0
 	 *
@@ -299,6 +312,14 @@ final class NewOrders {
 			baseFeeTotal: self::base( $context, 0 ),
 			baseTaxTotal: self::base( $context, 280 ),
 			baseGrandTotal: self::base( $context, 3080 ),
+			subtotalGross: self::money( $context, 2730 ),
+			discountTotalGross: self::money( $context, -200 ),
+			shippingTotalGross: self::money( $context, 550 ),
+			feeTotalGross: self::money( $context, 0 ),
+			baseSubtotalGross: self::base( $context, 2730 ),
+			baseDiscountTotalGross: self::base( $context, -200 ),
+			baseShippingTotalGross: self::base( $context, 550 ),
+			baseFeeTotalGross: self::base( $context, 0 ),
 			taxRoundingMode: 'per_line',
 			priceEntryMode: 'net',
 			crossZonePolicy: 'fixed_net',
@@ -306,6 +327,42 @@ final class NewOrders {
 			rateVersion: $context->baseCurrency()->equals( $context->quoteCurrency() ) ? null : 3,
 			trace: self::TRACE
 		);
+	}
+
+	/**
+	 * Builds the order of two lines a shopper in Germany buys in euros, priced by the calculation itself: 19.99 x 2 and 7.35 x 3, at 20 % tax, with 10 % off and shipping at 4.99 without tax.
+	 *
+	 * The prices are entered with tax or without it, as asked; the calculation's totals become the
+	 * document through the placement's own mapping (RefundOrders::priced()), so every figure is
+	 * the calculation's, and the mode recorded is the one the calculation derives.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param bool $enteredWithTax Whether the lines' prices were entered with tax.
+	 * @return NewOrder The document, in EUR for a USD store.
+	 */
+	public static function pricedTenPercentOff( bool $enteredWithTax ): NewOrder {
+		$basis = $enteredWithTax ? PriceBasis::Gross : PriceBasis::Net;
+
+		return RefundOrders::priced( array( RefundOrders::line( 'a', '19.99', 2, 'standard', $basis, 501 ), RefundOrders::line( 'b', '7.35', 3, 'standard', $basis, 502 ) ), tenPercentOff: true );
+	}
+
+	/**
+	 * Returns a document with another recorded display mode, every other member as it was.
+	 *
+	 * The mode is set on the document, as a market's or a customer group's choice would set it,
+	 * not derived from how its prices were entered.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param NewOrder    $order The document.
+	 * @param string|null $mode  The mode to record: `incl`, `excl`, or null for none.
+	 * @return NewOrder The document with that mode.
+	 */
+	public static function withTaxDisplay( NewOrder $order, ?string $mode ): NewOrder {
+		$totals = new TotalsSnapshot( ...array_merge( get_object_vars( $order->totals ), array( 'taxDisplayMode' => $mode ) ) );
+
+		return new NewOrder( ...array_merge( get_object_vars( $order ), array( 'totals' => $totals ) ) );
 	}
 
 	/**

@@ -36,7 +36,11 @@ use SEOCart\Tests\Support\Order\OrderTestCase;
  *   order's row, and it no longer verifies against what is stored;
  * - in MysqlOrderRepository::insertLines(), insert each line with a statement of its own: the
  *   six-line order takes more statements than the two-line one;
- * - in Orders::insert(), return 0 as the conversion context: it is not the order's.
+ * - in Orders::insert(), return 0 as the conversion context: it is not the order's;
+ * - in OrderDocument::snapshot(), record `taxDisplayMode: null`: both mode columns of a placed
+ *   order are NULL;
+ * - in OrderTables::totalColumns(), leave out `fee_total_gross_minor`: the order's insert names a
+ *   column its table lacks.
  *
  * @since 0.1.0
  */
@@ -153,6 +157,44 @@ final class InsertOrderTest extends OrderTestCase {
 			),
 			Outbox::decode( (string) $created[0]['payload_json'] )['p']
 		);
+	}
+
+	/**
+	 * Tests that a placed order records the mode it was shown in, on its row and its totals snapshot, and every figure with tax the calculation produced, copied.
+	 *
+	 * The orders are priced by the calculation from the same cart, its prices entered without tax
+	 * and then with it, and mapped by the placement's own document; so the row is compared with
+	 * the document, and the figures named are the calculation's.
+	 *
+	 * @since 0.2.0
+	 */
+	public function test_a_placed_order_records_its_mode_and_its_figures_with_tax(): void {
+		$columns = array( 'subtotal_gross_minor', 'discount_total_gross_minor', 'shipping_total_gross_minor', 'fee_total_gross_minor', 'base_subtotal_gross_minor', 'base_discount_total_gross_minor', 'base_shipping_total_gross_minor', 'base_fee_total_gross_minor' );
+
+		foreach ( array(
+			'excl' => false,
+			'incl' => true,
+		) as $mode => $enteredWithTax ) {
+			$document = NewOrders::pricedTenPercentOff( $enteredWithTax );
+			$inserted = $this->place( $document );
+			$totals   = $document->totals;
+			$expected = array_map(
+				static fn( $amount ): string => (string) $amount->minorUnits(),
+				array( $totals->subtotalGross, $totals->discountTotalGross, $totals->shippingTotalGross, $totals->feeTotalGross, $totals->baseSubtotalGross, $totals->baseDiscountTotalGross, $totals->baseShippingTotalGross, $totals->baseFeeTotalGross )
+			);
+
+			$order    = (array) $this->db->fetchRow( 'SELECT tax_display_mode_snapshot, ' . implode( ', ', $columns ) . ' FROM %i WHERE id = %d', $this->table( OrderTables::ORDERS ), $inserted->id );
+			$snapshot = (array) $this->db->fetchRow( 'SELECT tax_display_mode, ' . implode( ', ', $columns ) . ' FROM %i WHERE order_id = %d', $this->table( OrderTables::TOTALS ), $inserted->id );
+			$lines    = $this->db->fetchAll( 'SELECT line_subtotal_net_minor, line_subtotal_gross_minor FROM %i WHERE order_id = %d ORDER BY sort_order', $this->table( OrderTables::LINES ), $inserted->id );
+
+			$this->assertSame( array_merge( array( $mode ), $expected ), array_values( $order ), "The {$mode} order's row records its mode and its rows with tax." );
+			$this->assertSame( array_merge( array( $mode ), $expected ), array_values( $snapshot ), "The {$mode} order's totals snapshot records the same." );
+			$this->assertSame(
+				array_map( static fn( $line ): array => array( (string) $line->lineSubtotalNet->minorUnits(), (string) $line->lineSubtotalGross->minorUnits() ), $document->lines ),
+				array_map( 'array_values', $lines ),
+				"Each line of the {$mode} order records itself before its discounts, without tax and with it."
+			);
+		}
 	}
 
 	/**

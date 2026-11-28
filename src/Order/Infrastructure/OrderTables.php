@@ -30,8 +30,10 @@ defined( 'ABSPATH' ) || exit;
  * placed: every line, label, address and checkout field's value is a snapshot, and no column is ever read back from a
  * catalog or customer row to display it. Every amount is a signed `bigint` of minor units with
  * its currency beside it, and every amount an order owns has a `base_` twin in the store's base
- * currency, written from the first row, so no report branches on a missing value. Times other
- * code compares with the database clock are written by it.
+ * currency, written from the first row, so no report branches on a missing value. The figures
+ * with tax of the totals' rows and of each line before its discounts came later: they are NULL
+ * on an order placed before they were kept, which is shown from its net figures instead. Times
+ * other code compares with the database clock are written by it.
  *
  * `conversion_contexts` belongs here because an order cannot be written without one: each order
  * references the exchange rate it was placed at, frozen as an immutable row.
@@ -215,7 +217,8 @@ final class OrderTables {
 	 * Declares `orders`: the financial root, with its status, its totals and the payment projection.
 	 *
 	 * @since 0.1.0
-	 * @since 0.2.0 When a person last cleared the order's unreconciled money, and why. The index of a customer's orders.
+	 * @since 0.2.0 When a person last cleared the order's unreconciled money, and why. The index of a customer's orders. The
+	 *              totals' rows with tax.
 	 *
 	 * @return TableDefinition The declaration.
 	 */
@@ -316,6 +319,7 @@ final class OrderTables {
 	 * Declares `order_lines`: what was sold, as it was described and priced when the order was placed.
 	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The line before discounts, without tax and with it.
 	 *
 	 * @return TableDefinition The declaration.
 	 */
@@ -338,14 +342,16 @@ final class OrderTables {
 				new ColumnSpec( 'quantity', 'int', Classification::Financial, 'Units sold.' ),
 				self::basis( 'unit_amount_basis', 'Whether the unit price was authored net or gross of tax.' ),
 				self::money( 'unit_price_minor', 'The unit price as authored, in unit_amount_basis.' ),
-				self::money( 'unit_price_gross_minor', 'The unit price with tax, for display.' ),
+				self::money( 'unit_price_gross_minor', 'The line\'s gross after discounts divided by its quantity: a unit price with tax, after discounts.' ),
 				new ColumnSpec( 'unit_compare_at_minor', 'bigint', Classification::Financial, 'The compare-at unit price shown beside the price; NULL when there was none.', nullable: true ),
 				self::money( 'line_subtotal_minor', 'The line before discounts, as authored.' ),
+				self::keptLater( 'line_subtotal_net_minor', 'The line before discounts, without tax: its net after discounts less its discounts\' nets' ),
+				self::keptLater( 'line_subtotal_gross_minor', 'The line before discounts, with tax: its gross after discounts less its discounts\' grosses' ),
 				self::money( 'line_discount_minor', 'The discounts applied to the line: the sum of its line-scoped discount adjustments.' ),
 				self::money( 'line_net_minor', 'The line after discounts, without tax.' ),
 				self::money( 'line_tax_minor', 'The tax of the line after discounts: the sum of its tax components.' ),
 				self::money( 'line_gross_minor', 'The line after discounts, with tax: net plus tax.' ),
-				self::money( 'line_total_minor', 'The line total shown on the order.' ),
+				self::money( 'line_total_minor', 'The line\'s gross after discounts, as line_gross_minor.' ),
 				self::currency( 'currency', 'The order\'s currency.' ),
 				self::currency( 'base_currency', 'The order\'s base currency.' ),
 				self::money( 'base_line_net_minor', 'line_net_minor in the base currency, allocated so the lines sum to the order\'s.' ),
@@ -619,6 +625,7 @@ final class OrderTables {
 	 * Declares `order_totals`: each totals snapshot the calculation produced for an order, with its trace.
 	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The totals' rows with tax.
 	 *
 	 * @return TableDefinition The declaration.
 	 */
@@ -778,12 +785,16 @@ final class OrderTables {
 	}
 
 	/**
-	 * The six totals of an order, as `orders` and `order_totals` both declare them.
+	 * The totals of an order, as `orders` and `order_totals` both declare them, in one currency.
+	 *
+	 * The six totals, the first four without tax; then those four rows with tax, which the
+	 * calculation adds up to the grand total on their own.
 	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The four rows with tax.
 	 *
 	 * @param string $prefix '' for the order currency, 'base_' for the base currency.
-	 * @return list<ColumnSpec> subtotal, discount, shipping, fee, tax and grand total.
+	 * @return list<ColumnSpec> subtotal, discount, shipping, fee, tax and grand total; then subtotal, discount, shipping and fee with tax.
 	 */
 	private static function totalColumns( string $prefix ): array {
 		$in = '' === $prefix ? '' : ', in the base currency';
@@ -795,7 +806,24 @@ final class OrderTables {
 			self::money( $prefix . 'fee_total_minor', 'Every fee, as the calculation produced them' . $in . '.' ),
 			self::money( $prefix . 'tax_total_minor', 'Every tax, as the calculation produced it' . $in . '.' ),
 			self::money( $prefix . 'grand_total_minor', 'The grand total, as the calculation produced it' . $in . '.' ),
+			self::keptLater( $prefix . 'subtotal_gross_minor', 'The lines before discounts with tax, as the calculation produced them' . $in ),
+			self::keptLater( $prefix . 'discount_total_gross_minor', 'Every discount with tax, as the calculation produced them' . $in ),
+			self::keptLater( $prefix . 'shipping_total_gross_minor', 'Shipping with tax, as the calculation produced it' . $in ),
+			self::keptLater( $prefix . 'fee_total_gross_minor', 'Every fee with tax, as the calculation produced them' . $in ),
 		);
+	}
+
+	/**
+	 * Declares an amount in minor units that an order keeps since a later version, so an order placed before has none.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param string $name The column name, ending in `_minor`.
+	 * @param string $note What the amount is, without a full stop: the note says what an older order holds.
+	 * @return ColumnSpec The column, nullable.
+	 */
+	private static function keptLater( string $name, string $note ): ColumnSpec {
+		return new ColumnSpec( $name, 'bigint', Classification::Financial, $note . '; NULL for an order placed before it was kept.', nullable: true );
 	}
 
 	/**

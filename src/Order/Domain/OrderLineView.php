@@ -21,9 +21,11 @@ defined( 'ABSPATH' ) || exit;
  *
  * Owns one fact: what showing an order says about one of its lines. Every word comes from the
  * line's snapshot columns and every amount from its own row, so the line reads the same however
- * the catalog changes after the sale.
+ * the catalog changes after the sale. The figure it is printed with is its display, among the
+ * order's rows (OrderDisplay::of()).
  *
  * @since 0.1.0
+ * @since 0.2.0 The figure it is printed with.
  */
 final readonly class OrderLineView {
 
@@ -42,8 +44,10 @@ final readonly class OrderLineView {
 	 * @param Money        $lineSubtotal    The line before discounts.
 	 * @param Money        $lineDiscount    The discounts applied to the line.
 	 * @param TaxedMoney   $amount          The line after discounts: net, tax and gross.
-	 * @param Money        $lineTotal       The line total shown on the order.
+	 * @param Money        $lineTotal       The line's gross after discounts.
 	 * @param LineOption[] $options         The options it was sold with, in their order.
+	 * @param Money        $display         The figure it is printed with: before its discounts on the order's basis, so the
+	 *                                      lines add up to the order's subtotal row.
 	 */
 	public function __construct(
 		public string $lineUuid,
@@ -57,7 +61,8 @@ final readonly class OrderLineView {
 		public Money $lineDiscount,
 		public TaxedMoney $amount,
 		public Money $lineTotal,
-		public array $options
+		public array $options,
+		public Money $display
 	) {
 	}
 }

@@ -13,6 +13,7 @@ namespace SEOCart\Order\Domain;
 
 use SEOCart\Support\Address;
 use SEOCart\Support\Currency;
+use SEOCart\Support\DisplayTotals;
 use SEOCart\Support\Locale;
 use SEOCart\Support\Money;
 
@@ -23,9 +24,12 @@ defined( 'ABSPATH' ) || exit;
  *
  * Owns one fact: what showing an order says about it. It is read from the order's own tables
  * only, never joined to the catalog or a customer, so it reads the same however they change
- * after the sale. It carries no internal id: whatever shows it names the order by its uuid.
+ * after the sale. It carries no internal id: whatever shows it names the order by its uuid. The
+ * rows it is printed with are the display, on the basis the order recorded (OrderDisplay::of());
+ * the subtotal, discount, shipping and fee totals beside them are net of tax.
  *
  * @since 0.1.0
+ * @since 0.2.0 The rows it is printed with.
  */
 final readonly class OrderView {
 
@@ -44,10 +48,10 @@ final readonly class OrderView {
 	 * @param Locale             $locale            The locale it was placed in.
 	 * @param string             $email             Where its messages go.
 	 * @param int|null           $customerId        The id of the customer record it belongs to, never a WordPress user's; null for a guest order.
-	 * @param Money              $subtotal          The lines before discounts.
-	 * @param Money              $discountTotal     Every discount.
-	 * @param Money              $shippingTotal     Shipping.
-	 * @param Money              $feeTotal          Every fee.
+	 * @param Money              $subtotal          The lines before discounts, without tax.
+	 * @param Money              $discountTotal     Every discount, without tax.
+	 * @param Money              $shippingTotal     Shipping, without tax.
+	 * @param Money              $feeTotal          Every fee, without tax.
 	 * @param Money              $taxTotal          Every tax.
 	 * @param Money              $grandTotal        The grand total.
 	 * @param Money              $paid              Captured so far.
@@ -57,6 +61,7 @@ final readonly class OrderView {
 	 * @param OrderLineView[]    $lines             Its lines, in their order.
 	 * @param Address            $billingAddress    The billing address.
 	 * @param Address|null       $shippingAddress   The shipping address, or null when nothing is shipped.
+	 * @param DisplayTotals      $display           The rows it is printed with, which add up to its total.
 	 * @param int|null           $transferLeadDays  Optional. The extra days its shopper was told a transfer adds, as
 	 *                                              told at placement; null when it needed no transfer. Default null.
 	 */
@@ -84,6 +89,7 @@ final readonly class OrderView {
 		public array $lines,
 		public Address $billingAddress,
 		public ?Address $shippingAddress,
+		public DisplayTotals $display,
 		public ?int $transferLeadDays = null
 	) {
 	}

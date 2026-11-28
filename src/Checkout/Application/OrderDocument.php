@@ -180,6 +180,8 @@ final class OrderDocument {
 			unitPriceGross: $line->unitGrossForDisplay,
 			unitCompareAt: null,
 			lineSubtotal: $line->lineSubtotal->amount,
+			lineSubtotalNet: $line->beforeDiscounts->net(),
+			lineSubtotalGross: $line->beforeDiscounts->gross(),
 			lineDiscount: $line->lineDiscount,
 			amount: $line->amount,
 			lineTotal: $line->amount->gross(),
@@ -245,9 +247,10 @@ final class OrderDocument {
 	}
 
 	/**
-	 * Copies the summary, the policy and the mode the totals were taxed under, the rate version and the trace.
+	 * Copies the summary, the policy and the mode the totals were taxed under, the mode they were shown in, the rate version and the trace.
 	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The rows with tax, and the mode the totals were shown in.
 	 *
 	 * @param Totals $totals The totals.
 	 * @return TotalsSnapshot The snapshot.
@@ -270,10 +273,18 @@ final class OrderDocument {
 			baseFeeTotal: $summary->baseFeeTotal,
 			baseTaxTotal: $summary->baseTax,
 			baseGrandTotal: $summary->baseGrand,
+			subtotalGross: $summary->subtotalGross,
+			discountTotalGross: $summary->discountTotalGross,
+			shippingTotalGross: $summary->shippingTotalGross,
+			feeTotalGross: $summary->feeTotalGross,
+			baseSubtotalGross: $summary->baseSubtotalGross,
+			baseDiscountTotalGross: $summary->baseDiscountTotalGross,
+			baseShippingTotalGross: $summary->baseShippingTotalGross,
+			baseFeeTotalGross: $summary->baseFeeTotalGross,
 			taxRoundingMode: $totals->taxRoundingMode->value,
 			priceEntryMode: $totals->priceEntryMode(),
 			crossZonePolicy: $totals->crossZonePolicy->value,
-			taxDisplayMode: null,
+			taxDisplayMode: $totals->taxDisplay->value,
 			rateVersion: 0 === $version ? null : $version,
 			trace: array( 'entries' => $totals->trace->toArray() )
 		);
