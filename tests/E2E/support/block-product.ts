@@ -8,6 +8,7 @@
  * attribute, as an editor inserts them, unless the spec gives other content.
  */
 
+import { randomUUID } from 'node:crypto';
 import type { RequestUtils } from '@wordpress/e2e-test-utils-playwright';
 
 /** The storefront's product blocks, in the order a product page shows them. */
@@ -75,7 +76,7 @@ export async function createBlockProduct(
 	const location =
 		locations.find( ( candidate ) => candidate.is_default ) ??
 		locations[ 0 ];
-	const stamp = `${ Date.now() }-${ Math.floor( Math.random() * 1e6 ) }`;
+	const stamp = `${ Date.now() }-${ randomUUID().slice( 0, 8 ) }`;
 	const product = await requestUtils.rest< {
 		id: number;
 		link: string;

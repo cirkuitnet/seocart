@@ -28,6 +28,7 @@
  * editor, each block inserted in a product's content shows the server's preview of it.
  */
 
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type {
@@ -779,7 +780,7 @@ for ( const width of WIDTHS ) {
 		} ) => {
 			const { page } = shop;
 			const { button, status } = form( page );
-			const password = `E2e-${ Math.random().toString( 36 ).slice( 2 ) }-pw`;
+			const password = `E2e-${ randomUUID() }-pw`;
 			const username = `e2e-subscriber-${ Date.now() }`;
 			const user = await requestUtils.createUser( {
 				username,
