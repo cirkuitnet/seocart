@@ -178,6 +178,50 @@ final class CartOperationsTest extends CartTestCase {
 	}
 
 	/**
+	 * Tests that a cart's answer carries the rows to print, on the basis the calculation is shown in, which add up to the total, and each line's figure among them.
+	 *
+	 * Three lines priced without tax, at 20 % tax: the rows are without tax, with a row of tax, and
+	 * the lines' figures add up to the subtotal row. The test adds the figures up; a client never
+	 * has to.
+	 *
+	 * @since 0.2.0
+	 */
+	public function test_a_carts_answer_carries_rows_that_add_up(): void {
+		$prices = array(
+			self::variant() => 1999,
+			self::variant() => 735,
+			self::variant() => 1000,
+		);
+
+		$this->price( $prices );
+
+		$written = $this->store( 'POST', CartOperations::LINES_ROUTE, self::linesBody( array_fill_keys( array_keys( $prices ), 2 ) ) );
+
+		$this->assertSame( 200, $written['status'], (string) wp_json_encode( $written['body'] ) );
+		$this->presentCookie( $this->cookies[0]['value'] );
+
+		$totals  = $this->store( 'GET', CartOperations::CART_ROUTE )['body']['totals'];
+		$display = $totals['display'];
+
+		$this->assertSame(
+			array(
+				'tax_display'    => 'excl',
+				'subtotal_minor' => 7468,
+				'discount_minor' => 0,
+				'shipping_minor' => 0,
+				'fee_minor'      => 0,
+				'tax_minor'      => 1494,
+				'total_minor'    => 8962,
+			),
+			$display
+		);
+		$this->assertSame( $totals['summary']['grand_minor'], $display['total_minor'] );
+		$this->assertSame( $display['total_minor'], $display['subtotal_minor'] + $display['discount_minor'] + $display['shipping_minor'] + $display['fee_minor'] + $display['tax_minor'], 'Without tax, the rows and the tax are the total.' );
+		$this->assertSame( array( 3998, 1470, 2000 ), array_column( $totals['lines'], 'line_display_minor' ) );
+		$this->assertSame( $display['subtotal_minor'], array_sum( array_column( $totals['lines'], 'line_display_minor' ) ), 'The lines add up to the subtotal row.' );
+	}
+
+	/**
 	 * Tests that after a purchase the browser's cookie names no cart: a read answers the empty cart, and the next write starts a new cart and sends its new token.
 	 *
 	 * The cookie the browser keeps is HttpOnly, so the shop's page cannot clear it once the order is

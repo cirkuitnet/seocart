@@ -120,6 +120,49 @@ final class CheckoutOperationsTest extends CheckoutTestCase {
 	}
 
 	/**
+	 * Tests that the session write's answer carries the rows to print with the shipping it quoted, which add up to the total.
+	 *
+	 * @since 0.2.0
+	 */
+	public function test_the_session_writes_answer_carries_rows_that_add_up(): void {
+		$shirt = self::variant();
+
+		$this->price( array( $shirt => 1999 ) );
+		$this->stocked( array( $shirt ) );
+
+		$started = $this->store( 'POST', CartOperations::LINES_ROUTE, self::linesBody( array( $shirt => 1 ) ) );
+
+		$this->assertSame( 200, $started['status'], (string) wp_json_encode( $started['body'] ) );
+		$this->presentCookie( $this->cookies[0]['value'] );
+
+		$written = $this->store(
+			'PUT',
+			CheckoutOperations::ROUTE,
+			array(
+				'cart_version'        => 1,
+				'shipping_address'    => self::wireAddress( Carrier::SHIPPING, 'GB' ),
+				'shipping_method_key' => 'flat',
+				'payment_method_key'  => 'stub',
+			)
+		);
+
+		$this->assertSame( 200, $written['status'], (string) wp_json_encode( $written['body'] ) );
+		$this->assertSame(
+			array(
+				'tax_display'    => 'excl',
+				'subtotal_minor' => 1999,
+				'discount_minor' => 0,
+				'shipping_minor' => 500,
+				'fee_minor'      => 0,
+				'tax_minor'      => 500,
+				'total_minor'    => 2999,
+			),
+			$written['body']['totals']['display']
+		);
+		$this->assertSame( array( 1999 ), array_column( $written['body']['totals']['lines'], 'line_display_minor' ) );
+	}
+
+	/**
 	 * Tests that a shipping method key the session's column cannot store unchanged is refused, naming the field, and changes nothing.
 	 *
 	 * The column keeps ASCII only, and the database does not refuse other text: it stores it

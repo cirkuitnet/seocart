@@ -223,13 +223,18 @@ final readonly class Totals {
 	/**
 	 * Returns the totals as an array of scalars and lists, the form the Store API answers with.
 	 *
-	 * The trace is not in it: an order stores it on its own, from the trace's toArray().
+	 * The trace is not in it: an order stores it on its own, from the trace's toArray(). The rows a
+	 * client prints are `display`, and each line's figure among them its `line_display_minor`, both
+	 * on the display mode's basis; the summary's figures stay net.
 	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The display rows, and each line's figure among them.
 	 *
 	 * @return array<string, mixed> The totals.
 	 */
 	public function toArray(): array {
+		$mode = $this->taxDisplay;
+
 		return array(
 			'currency'           => $this->currency->code(),
 			'base_currency'      => $this->baseCurrency->code(),
@@ -238,9 +243,10 @@ final readonly class Totals {
 			'cross_zone_policy'  => $this->crossZonePolicy->value,
 			'tax_rounding_mode'  => $this->taxRoundingMode->value,
 			'calculated_at'      => InstantFormat::of( $this->calculatedAt ),
-			'lines'              => array_map( static fn( TotalsLine $line ): array => $line->toArray(), $this->lines ),
+			'lines'              => array_map( static fn( TotalsLine $line ): array => $line->toArray( $mode ), $this->lines ),
 			'adjustments'        => array_map( static fn( TotalsAdjustment $adjustment ): array => $adjustment->toArray(), $this->adjustments ),
 			'summary'            => $this->summary->toArray(),
+			'display'            => $this->display->toArray(),
 			'amount_due_minor'   => $this->amountDue()->minorUnits(),
 		);
 	}

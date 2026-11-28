@@ -18,6 +18,7 @@ use SEOCart\Pricing\Domain\Totals\AdjustmentScope;
 use SEOCart\Pricing\Domain\Totals\AdjustmentType;
 use SEOCart\Support\Schema\FieldSpec;
 use SEOCart\Support\Schema\FieldType;
+use SEOCart\Support\TaxDisplay;
 use SEOCart\Tax\Domain\CrossZonePolicy;
 use SEOCart\Tax\Domain\TaxRoundingMode;
 
@@ -30,7 +31,9 @@ defined( 'ABSPATH' ) || exit;
  * arrays of its lines, adjustments, tax components and summary, in their order, with its type; a
  * unit test holds the two equal on real totals. An amount is an integer of minor units of the
  * totals' currency, and every `base_` twin one of the base currency. Nothing here computes a
- * figure: the answer carries the calculation's own.
+ * figure: the answer carries the calculation's own. The rows a client prints, `display`, are
+ * declared once here (display()), for the totals and for any answer that embeds an order's rows,
+ * with each line's figure among them (lineDisplay()).
  *
  * Declarations are data: building the fields calls no WordPress function.
  *
@@ -65,11 +68,58 @@ final class TotalsFields {
 				self::text( 'calculated_at', 'When the totals were calculated, in UTC.', '2026-09-25T10:00:00.000000Z', static fn(): string => __( 'Calculated at', 'seocart' ) ),
 				FieldSpec::objectList( 'lines', 'The priced lines, in the order of the cart.', static fn(): string => __( 'Lines', 'seocart' ), self::lineFields(), required: true ),
 				FieldSpec::objectList( 'adjustments', 'The discounts, shipping and fees, in the order they were applied.', static fn(): string => __( 'Adjustments', 'seocart' ), self::adjustmentFields(), required: true ),
-				FieldSpec::object( 'summary', 'The sums of the lines and adjustments, and their twins in the base currency. The subtotal and the discount, shipping and fee totals are always net of tax, whatever basis their amounts were authored in; gross figures are the lines\' and adjustments\' own.', static fn(): string => __( 'Summary', 'seocart' ), self::summaryFields(), required: true ),
+				FieldSpec::object( 'summary', 'The sums of the lines and adjustments, and their twins in the base currency. The subtotal and the discount, shipping and fee totals are always net of tax, whatever basis their amounts were authored in; the rows a client prints, with or without tax, are display\'s.', static fn(): string => __( 'Summary', 'seocart' ), self::summaryFields(), required: true ),
+				self::display( 'display', 'The rows to print, already on the basis the totals are shown in: print them as they are, and add nothing up.', static fn(): string => __( 'Display', 'seocart' ) ),
 				self::integer( 'amount_due_minor', 'What is to be paid, in minor units.', static fn(): string => __( 'Amount due', 'seocart' ) ),
 			),
 			required: true
 		);
+	}
+
+	/**
+	 * Returns the rows a calculation or an order is shown with, as an object field: the one declaration of what DisplayTotals::toArray() writes.
+	 *
+	 * The rows are on one basis, which `tax_display` names, and add up to the total to the minor
+	 * unit: without tax, the subtotal, discount, shipping, fee and tax rows are the total; with
+	 * tax, the subtotal, discount, shipping and fee rows are, and the tax is what the total
+	 * includes. A client prints them and adds nothing.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param string   $name        The field's wire name.
+	 * @param string   $description The field's machine description.
+	 * @param \Closure $label       Returns the field's label through a literal gettext call.
+	 * @return FieldSpec The field.
+	 *
+	 * @phpstan-param \Closure(): string $label
+	 */
+	public static function display( string $name, string $description, \Closure $label ): FieldSpec {
+		return FieldSpec::object(
+			$name,
+			$description,
+			$label,
+			array(
+				self::text( 'tax_display', 'Whether the rows include tax: incl, each row with its tax and the total including it; excl, each row without tax and the tax a row of its own.', TaxDisplay::Incl->value, static fn(): string => __( 'Prices', 'seocart' ), allowed: array_column( TaxDisplay::cases(), 'value' ) ),
+				self::integer( 'subtotal_minor', 'The lines before their discounts, on the rows\' basis, in minor units: the lines\' line_display_minor added up.', static fn(): string => __( 'Subtotal', 'seocart' ) ),
+				self::integer( 'discount_minor', 'The discounts, on the rows\' basis, in minor units: zero or less.', static fn(): string => __( 'Discount', 'seocart' ), -130 ),
+				self::integer( 'shipping_minor', 'The shipping, on the rows\' basis, in minor units.', static fn(): string => __( 'Shipping', 'seocart' ), 499 ),
+				self::integer( 'fee_minor', 'The fees, on the rows\' basis, in minor units.', static fn(): string => __( 'Fees', 'seocart' ), 0 ),
+				self::integer( 'tax_minor', 'The tax, in minor units: a row of its own when tax_display is excl, and the tax the total includes when it is incl.', static fn(): string => __( 'Tax', 'seocart' ), 278 ),
+				self::integer( 'total_minor', 'The total, in minor units. With excl, subtotal_minor + discount_minor + shipping_minor + fee_minor + tax_minor = total_minor; with incl, subtotal_minor + discount_minor + shipping_minor + fee_minor = total_minor.', static fn(): string => __( 'Total', 'seocart' ), 1668 ),
+			),
+			required: true
+		);
+	}
+
+	/**
+	 * Returns a line's figure among the display rows, as a field: the one declaration of `line_display_minor`.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @return FieldSpec The field.
+	 */
+	public static function lineDisplay(): FieldSpec {
+		return self::integer( 'line_display_minor', 'The line before its discounts, on the basis display.tax_display names, in minor units: the lines\' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor.', static fn(): string => __( 'Line amount', 'seocart' ) );
 	}
 
 	/**
@@ -95,6 +145,7 @@ final class TotalsFields {
 				self::integer( 'base_line_subtotal_minor', 'The line subtotal in the base currency, in minor units.', static fn(): string => __( 'Base line subtotal', 'seocart' ) ),
 				self::integer( 'base_line_discount_minor', 'The line discount in the base currency, in minor units.', static fn(): string => __( 'Base line discount', 'seocart' ) ),
 				self::integer( 'unit_gross_for_display_minor', 'The price of one unit with tax, for display, in minor units.', static fn(): string => __( 'Unit price with tax', 'seocart' ) ),
+				self::lineDisplay(),
 			),
 			self::figures( 'the line after discounts' ),
 			array( self::components() )
