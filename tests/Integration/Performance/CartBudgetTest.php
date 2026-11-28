@@ -37,6 +37,8 @@ use SEOCart\Tests\Support\QueryLog;
  *   sale, and its answer at most 8 KB; the read follows the cart's first write in the same process,
  *   so the inventory settings and the location list are already cached, and the same read on a
  *   cold object cache is printed with its statements;
+ * - the answer to the same read with every line flagged unavailable stays within the same 8 KB,
+ *   and one line of each kind is measured and printed;
  * - a cart read asks no router: it sends the figures' read, never the router's;
  * - an add-lines write on Reference Cart B, with its two promotion codes, costs at most 20 queries,
  *   and so does applying each of the codes;
@@ -56,9 +58,13 @@ use SEOCart\Tests\Support\QueryLog;
  *   at the version the installation record names: Cart B's read in EUR then costs three queries
  *   more than in USD;
  * - in CartService::unavailableLines(), read the figures once per line: the three-line read then
- *   sends three reads of the figures.
+ *   sends three reads of the figures;
+ * - in CartService::answered(), add a member of 1,500 `x` characters to each `unavailable_lines`
+ *   entry. The flagged-answer test is then red on the budget, and the three-line read's own test
+ *   stays green: its answer carries no entry.
  *
- * Every cart measured has ample stock, so its answers are a normal cart's.
+ * Every cart measured has ample stock, so its answers are a normal cart's, except that the
+ * flagged-answer test drains the stock after its first read.
  *
  * @since 0.1.0
  *
@@ -147,20 +153,12 @@ final class CartBudgetTest extends CartTestCase {
 	}
 
 	/**
-	 * Tests that reading a three-line cart stays within its query and size budgets, and prints the same read on a cold object cache and the answer with its lines flagged.
+	 * Tests that reading a three-line cart stays within its query and size budgets, and prints the same read on a cold object cache.
 	 *
 	 * @since 0.1.0
 	 */
 	public function test_reading_a_three_line_cart_stays_within_its_budget(): void {
-		$quantities = array(
-			self::variant() => 1,
-			self::variant() => 2,
-			self::variant() => 3,
-		);
-
-		$this->price( array_fill_keys( array_keys( $quantities ), 1999 ) );
-		$this->stockAmply( array_keys( $quantities ) );
-		$this->startOverTheWire( $quantities );
+		$this->startThreeLineCart();
 
 		$read = $this->measure( 'GET', CartOperations::CART_ROUTE );
 
@@ -181,6 +179,44 @@ final class CartBudgetTest extends CartTestCase {
 		$this->assertQueryCount( 1, $cold['log']->matching( self::SALE_FIGURES ), 'The cold read of the lines\' figures for sale' );
 		$this->assertQueryCount( 0, $cold['log']->matching( self::ROUTER_READ ), 'A cold cart read asks no router' );
 
+		self::report(
+			sprintf(
+				"G17, reading a three-line cart: %d queries (budget %d), %d bytes (budget %d).\nThe statements:\n%s\nG17 on a cold object cache: %d queries:\n%s",
+				$read['log']->count(),
+				self::READ_BUDGET,
+				$read['bytes'],
+				self::READ_BYTES,
+				self::statements( $read['log'] ),
+				$cold['log']->count(),
+				self::statements( $cold['log'] )
+			)
+		);
+	}
+
+	/**
+	 * Tests that the answer to reading the three-line cart with every line flagged unavailable stays within G17's bytes, and prints what one line of each kind costs.
+	 *
+	 * The cart is the budget test's: read once with ample stock, then again with its stock drained.
+	 * Only the flagged answer's size is held. The per-line figures are printed, each derived from
+	 * the decoded answer: an entry of `lines` and one of `totals.lines`, JSON-encoded; the bytes
+	 * the empty `unavailable_lines` adds, the answer with it less the answer with the member
+	 * removed; and an entry of `unavailable_lines`, JSON-encoded. Each entry counts its comma. The
+	 * list is capped by the cart's own limit of 50 lines (Cart::MAX_LINES, the list's max_items in
+	 * CartOperations); that cap is not measured, G17 being a three-line figure.
+	 *
+	 * Planted violation: in CartService::answered(), add a member of 1,500 `x` characters to each
+	 * `unavailable_lines` entry. The byte assertion is then red, and the three-line read's own
+	 * test stays green: its answer carries no entry.
+	 *
+	 * @since 0.2.0
+	 */
+	public function test_the_three_line_answer_with_every_line_flagged_stays_within_g17_bytes(): void {
+		$this->startThreeLineCart();
+
+		$unflagged = $this->measure( 'GET', CartOperations::CART_ROUTE );
+
+		$this->assertSame( array(), $unflagged['body']['unavailable_lines'] );
+
 		$this->db->execute( 'UPDATE %i SET on_hand = 0', $this->table( InventoryTables::ITEMS ) );
 
 		$flagged = $this->measure( 'GET', CartOperations::CART_ROUTE );
@@ -190,15 +226,14 @@ final class CartBudgetTest extends CartTestCase {
 
 		self::report(
 			sprintf(
-				"G17, reading a three-line cart: %d queries (budget %d), %d bytes (budget %d); with its three lines flagged, %d bytes.\nThe statements:\n%s\nG17 on a cold object cache: %d queries:\n%s",
-				$read['log']->count(),
-				self::READ_BUDGET,
-				$read['bytes'],
-				self::READ_BYTES,
+				"G17, reading the three-line cart with every line flagged: %d bytes (budget %d); unflagged, %d bytes.\nOne unflagged line: %d bytes in lines and %d in totals.lines (each entry JSON-encoded from the decoded answer, a comma included); the empty unavailable_lines adds %d bytes (the answer with it, less the answer without the member).\nOne flagged line: %d bytes (its entry of unavailable_lines, JSON-encoded, a comma included).",
 				$flagged['bytes'],
-				self::statements( $read['log'] ),
-				$cold['log']->count(),
-				self::statements( $cold['log'] )
+				self::READ_BYTES,
+				$unflagged['bytes'],
+				self::entryBytes( $unflagged['body']['lines'][0] ),
+				self::entryBytes( $unflagged['body']['totals']['lines'][0] ),
+				self::jsonBytes( $unflagged['body'] ) - self::jsonBytes( array_diff_key( $unflagged['body'], array( 'unavailable_lines' => true ) ) ),
+				self::entryBytes( $flagged['body']['unavailable_lines'][0] )
 			)
 		);
 	}
@@ -215,15 +250,7 @@ final class CartBudgetTest extends CartTestCase {
 	 * @since 0.2.0
 	 */
 	public function test_reading_a_cart_with_a_shipping_address_asks_no_router(): void {
-		$quantities = array(
-			self::variant() => 1,
-			self::variant() => 2,
-			self::variant() => 3,
-		);
-
-		$this->stockAmply( array_keys( $quantities ) );
-		$this->price( array_fill_keys( array_keys( $quantities ), 1999 ) );
-		$this->startOverTheWire( $quantities );
+		$this->startThreeLineCart();
 
 		$cartId   = (int) $this->db->fetchValue( 'SELECT MAX( id ) FROM %i', $this->table( CartTables::CARTS ) );
 		$sessions = new MysqlCheckoutSessions( $this->db );
@@ -422,6 +449,47 @@ final class CartBudgetTest extends CartTestCase {
 		$this->assertSame( $one->count(), $tenLines->count(), 'Ten lines cost more statements than one.' );
 
 		self::report( sprintf( 'Adding lines to a cart: %d statements for one line, %d for ten, one of them writing the lines.', $one->count(), $tenLines->count() ) );
+	}
+
+	/**
+	 * Starts the three-line cart the read budgets measure: one, two and three units at 1999 each, in ample stock.
+	 *
+	 * @since 0.2.0
+	 */
+	private function startThreeLineCart(): void {
+		$quantities = array(
+			self::variant() => 1,
+			self::variant() => 2,
+			self::variant() => 3,
+		);
+
+		$this->price( array_fill_keys( array_keys( $quantities ), 1999 ) );
+		$this->stockAmply( array_keys( $quantities ) );
+		$this->startOverTheWire( $quantities );
+	}
+
+	/**
+	 * Measures a value as the answer carries it: its JSON-encoded bytes.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param mixed $value The value.
+	 * @return int The bytes.
+	 */
+	private static function jsonBytes( mixed $value ): int {
+		return strlen( (string) wp_json_encode( $value ) );
+	}
+
+	/**
+	 * Measures one entry of a list in the answer: its JSON-encoded bytes and the comma after it.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param mixed $entry The entry.
+	 * @return int The bytes.
+	 */
+	private static function entryBytes( mixed $entry ): int {
+		return self::jsonBytes( $entry ) + 1;
 	}
 
 	/**
