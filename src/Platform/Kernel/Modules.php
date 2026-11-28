@@ -131,12 +131,18 @@ use SEOCart\Inventory\Infrastructure\Jobs\SweepHolds;
 use SEOCart\Inventory\Infrastructure\MysqlLocationRepository;
 use SEOCart\Inventory\Infrastructure\MysqlStockRepository;
 use SEOCart\Inventory\Infrastructure\MysqlTransferRepository;
+use SEOCart\Notification\Application\Composers\OrderReceived;
+use SEOCart\Notification\Application\Composers\StaffNewOrder;
+use SEOCart\Notification\Application\Mailer;
 use SEOCart\Notification\Application\MessageCatalogue;
 use SEOCart\Notification\Application\MessageDecider;
 use SEOCart\Notification\Application\NotificationError;
 use SEOCart\Notification\Application\Notifications;
 use SEOCart\Notification\Application\NotificationSettings;
+use SEOCart\Notification\Application\OrderSummaries;
 use SEOCart\Notification\Application\ReportCode as NotificationReport;
+use SEOCart\Notification\Domain\Footer;
+use SEOCart\Notification\Infrastructure\Mail\WpMailer;
 use SEOCart\Notification\Infrastructure\MysqlMessageLog;
 use SEOCart\Order\Application\ActorCustomers;
 use SEOCart\Order\Application\OrderAccessPolicy;
@@ -166,6 +172,8 @@ use SEOCart\Payment\Application\GatewayConfiguration;
 use SEOCart\Payment\Application\GatewayContext;
 use SEOCart\Payment\Application\Gateways;
 use SEOCart\Payment\Application\GatewayStatuses;
+use SEOCart\Payment\Application\MethodPresentation;
+use SEOCart\Payment\Application\PaymentMethodPresentations;
 use SEOCart\Payment\Application\GatewaySwitches;
 use SEOCart\Payment\Application\PaymentError;
 use SEOCart\Payment\Application\PaymentService;
@@ -2031,12 +2039,15 @@ final class Modules {
 	}
 
 	/**
-	 * The notification module: the settings of the store's mail, the record of messages, the service that queues a message and the listener that decides one.
+	 * The notification module: the settings of the store's mail, the record of messages, the service that queues a message, the listener that decides one, the mailer, and the composers with the order summary they share.
 	 *
 	 * It adds no hook: the hook bridge puts the listener on its events' actions before its first
 	 * delivery in a process (EVENT_LISTENERS). Every report of the module becomes a log line at
 	 * its code's level, with the code's sentence; one the logger cannot take goes to the reporter,
-	 * which accounts for it.
+	 * which accounts for it. The store's name is the site's title, as WordPress stores it, and its
+	 * address the site's home page, each read when a mail is written. How an order is paid is its
+	 * first intent's gateway, as shoppers are shown it: none for an order with nothing due, or for a
+	 * gateway no longer registered.
 	 *
 	 * @since 0.2.0
 	 *
@@ -2052,10 +2063,41 @@ final class Modules {
 			}
 		};
 
+		$siteTitle = static fn(): string => wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES );
+		$footer    = static fn(): Footer => new Footer( $siteTitle(), home_url( '/' ) );
+
 		$container->bind( NotificationSettings::class, static fn( Container $c ): NotificationSettings => new NotificationSettings( $c->get( SettingsStore::class ), MessageCatalogue::all() ) );
 		$container->bind( MysqlMessageLog::class, static fn( Container $c ): MysqlMessageLog => new MysqlMessageLog( $c->get( Database::class ) ) );
 		$container->bind( Notifications::class, static fn( Container $c ): Notifications => new Notifications( $c->get( TransactionManager::class ), $c->get( MysqlMessageLog::class ), $c->get( JobQueue::class ), $c->get( IdGenerator::class ), $report ) );
 		$container->bind( MessageDecider::class, static fn( Container $c ): MessageDecider => new MessageDecider( MessageCatalogue::all(), $c->get( NotificationSettings::class ), $c->get( Notifications::class ), $report ) );
+		// The mailer answers paused while Safe Mode is on.
+		$container->bind( WpMailer::class, static fn( Container $c ): WpMailer => new WpMailer( $c->get( TransactionManager::class ), self::paused( $c ), $c->get( NotificationSettings::class ), $siteTitle ) );
+		$container->bind( Mailer::class, static fn( Container $c ): Mailer => $c->get( WpMailer::class ) );
+		$container->bind(
+			OrderSummaries::class,
+			static fn( Container $c ): OrderSummaries => new OrderSummaries(
+				$c->get( Orders::class ),
+				$c->get( OrderRepository::class ),
+				$c->get( LocationDirectory::class ),
+				static function ( int $orderId ) use ( $c ): ?MethodPresentation {
+					$gateway = $c->get( PaymentRepository::class )->gatewayOf( $orderId );
+
+					if ( null === $gateway ) {
+						return null;
+					}
+
+					try {
+						return ( new PaymentMethodPresentations( $c->get( Gateways::class ) ) )->of( $gateway );
+					} catch ( CodedException $retired ) {
+						unset( $retired );
+
+						return null;
+					}
+				}
+			)
+		);
+		$container->bind( OrderReceived::class, static fn( Container $c ): OrderReceived => new OrderReceived( $c->get( OrderSummaries::class ), $footer ) );
+		$container->bind( StaffNewOrder::class, static fn( Container $c ): StaffNewOrder => new StaffNewOrder( $c->get( OrderSummaries::class ), $c->get( NotificationSettings::class ), static fn(): string => (string) get_option( 'admin_email' ), $footer ) );
 	}
 
 	/**

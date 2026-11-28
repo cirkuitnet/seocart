@@ -274,6 +274,15 @@ final class MysqlPaymentRepository implements PaymentRepository, UnreconciledMon
 	public const AUTHORIZED_OLDER_THAN = "SELECT COUNT(*) AS waiting FROM {payment_intents} WHERE status = 'authorized' AND gateway_id = %s AND created_at < UTC_TIMESTAMP(6) - INTERVAL %d DAY";
 
 	/**
+	 * The gateway of an order's first intent: on the `order_id` key, whose entries are in id order within an order.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @var string
+	 */
+	public const GATEWAY_OF = 'SELECT gateway_id FROM {payment_intents} WHERE order_id = %d ORDER BY id LIMIT 1';
+
+	/**
 	 * What a person stated of a payment received offline, beside the ledger row of its capture, whose intent, order and actor it takes: one row per ledger row. '' stands for no reference and no note.
 	 *
 	 * @since 0.2.0
@@ -785,6 +794,20 @@ final class MysqlPaymentRepository implements PaymentRepository, UnreconciledMon
 	 */
 	public function authorizedOlderThan( string $gatewayId, int $days ): int {
 		return (int) ( $this->statements->rows( self::AUTHORIZED_OLDER_THAN, $gatewayId, $days )[0]['waiting'] ?? 0 );
+	}
+
+	/**
+	 * Reads the gateway an order is paid through: its first intent's. One read.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param int $orderId The order's internal id.
+	 * @return string|null The gateway's id, or null for an order with no intent.
+	 */
+	public function gatewayOf( int $orderId ): ?string {
+		$gateway = $this->statements->rows( self::GATEWAY_OF, $orderId )[0]['gateway_id'] ?? null;
+
+		return null === $gateway ? null : (string) $gateway;
 	}
 
 	/**
