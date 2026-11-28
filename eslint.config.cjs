@@ -19,12 +19,15 @@ module.exports = [
 	},
 	...defaultConfig,
 	{
-		// WordPress's own scripts: the build leaves every `@wordpress/*` import in the browser source
-		// out and lists it in the .asset.json file, and WordPress loads it before ours, so none is
-		// installed or listed as a package. A pattern, not a list, so a new import needs no entry here
-		// and no disable. `import/internal-regex` makes the extraneous-dependencies rule skip them
-		// (it reports only external packages); `ignore` makes the unresolved rule skip them. The
-		// Node tools and the tests keep both rules: what they import from `@wordpress/*` is installed.
+		// WordPress's own packages: the browser source imports them, WordPress provides them at run
+		// time, and none is installed or listed as a package. The storefront's script modules may
+		// import only the module packages (`@wordpress/interactivity`, `@wordpress/interactivity-router`,
+		// `@wordpress/a11y`; the build rejects any other `@wordpress/*` import in a module). A pattern,
+		// not a list, so a new import needs no entry here and no disable. `import/internal-regex` makes
+		// the extraneous-dependencies rule skip them (it reports only external packages); `ignore` makes
+		// the unresolved rule skip them. The Jest tests under `assets/**/test/` fall under the same
+		// `files` glob; the Node tools and the E2E tests keep both rules, as what they import from
+		// `@wordpress/*` is installed.
 		files: [ 'assets/**/*.{js,jsx,ts,tsx}' ],
 		settings: {
 			'import/internal-regex': '^@wordpress/',

@@ -59,9 +59,11 @@ use SEOCart\Tests\Support\QueryLog;
  *   more than in USD;
  * - in CartService::unavailableLines(), read the figures once per line: the three-line read then
  *   sends three reads of the figures;
- * - in CartService::answered(), add a member of 1,500 `x` characters to each `unavailable_lines`
- *   entry. The flagged-answer test is then red on the budget, and the three-line read's own test
- *   stays green: its answer carries no entry.
+ * - in CartService::answered(), append 1,500 `x` characters to a declared member of each
+ *   `unavailable_lines` entry (`line_identity` or `reason`). The flagged answer then runs over the
+ *   budget and the flagged-answer test is red, while the three-line read's own test stays green:
+ *   its answer carries no entry. (A member the answer does not declare changes nothing: the
+ *   answer carries declared members only.)
  *
  * Every cart measured has ample stock, so its answers are a normal cart's, except that the
  * flagged-answer test drains the stock after its first read.
@@ -204,9 +206,9 @@ final class CartBudgetTest extends CartTestCase {
 	 * list is capped by the cart's own limit of 50 lines (Cart::MAX_LINES, the list's max_items in
 	 * CartOperations); that cap is not measured, G17 being a three-line figure.
 	 *
-	 * Planted violation: in CartService::answered(), add a member of 1,500 `x` characters to each
-	 * `unavailable_lines` entry. The byte assertion is then red, and the three-line read's own
-	 * test stays green: its answer carries no entry.
+	 * Planted violation: in CartService::answered(), append 1,500 `x` characters to a declared
+	 * member of each `unavailable_lines` entry (`line_identity` or `reason`). The byte assertion
+	 * is then red, and the three-line read's own test stays green: its answer carries no entry.
 	 *
 	 * @since 0.2.0
 	 */
