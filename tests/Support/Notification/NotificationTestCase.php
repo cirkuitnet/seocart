@@ -11,6 +11,7 @@ declare( strict_types=1 );
 
 namespace SEOCart\Tests\Support\Notification;
 
+use SEOCart\Notification\Application\NotificationSettings;
 use SEOCart\Notification\Infrastructure\Migrations\CreateNotificationLog;
 use SEOCart\Notification\Infrastructure\NotificationTables;
 use SEOCart\Order\Domain\Event\OrderPlaced;
@@ -60,12 +61,16 @@ abstract class NotificationTestCase extends PlacementTestCase {
 	}
 
 	/**
-	 * Empties the plugin's jobs.
+	 * Empties the plugin's jobs, and deletes the notification settings a test wrote.
 	 *
 	 * @since 0.2.0
 	 */
 	public function tear_down(): void {
 		PluginActions::purge();
+
+		foreach ( NotificationSettings::settings() as $setting ) {
+			delete_option( $setting->optionName() );
+		}
 
 		parent::tear_down();
 	}
@@ -111,6 +116,17 @@ abstract class NotificationTestCase extends PlacementTestCase {
 	}
 
 	/**
+	 * Returns the database's clock now, UTC: the one clock these tests take a time from.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @return \DateTimeImmutable The time.
+	 */
+	protected function databaseNow(): \DateTimeImmutable {
+		return new \DateTimeImmutable( (string) $this->db->fetchValue( 'SELECT UTC_TIMESTAMP(6)' ), new \DateTimeZone( 'UTC' ) );
+	}
+
+	/**
 	 * Delivers every stored event through the test's kernel, as a background drain does.
 	 *
 	 * @since 0.2.0
@@ -141,7 +157,8 @@ abstract class NotificationTestCase extends PlacementTestCase {
 		$keys = array();
 
 		foreach ( PluginActions::pending() as $arguments ) {
-			$job = JobEnvelope::fromStored( json_decode( $arguments, true ) )->job;
+			// Action Scheduler keeps a job's arguments as a list of one: the stored job.
+			$job = JobEnvelope::fromStored( ( (array) json_decode( $arguments, true ) )[0] ?? null )->job;
 
 			if ( 'notification.send' === $job->handler ) {
 				$keys[] = (string) $job->uniqueKey;

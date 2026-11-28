@@ -172,7 +172,7 @@ final class DecisionTest extends NotificationTestCase {
 	 * @since 0.2.0
 	 */
 	public function test_an_event_that_was_not_stored_decides_nothing(): void {
-		$event = new OrderPlaced( 42, '018f4e2a-7b3c-7d1e-9a2b-000000000042', '1042', 'storefront', 'USD', 1999, 'USD', 1999, null, 'user', null, new \DateTimeImmutable( 'now', new \DateTimeZone( 'UTC' ) ) );
+		$event = new OrderPlaced( 42, '018f4e2a-7b3c-7d1e-9a2b-000000000042', '1042', 'storefront', 'USD', 1999, 'USD', 1999, null, 'user', null, $this->databaseNow() );
 
 		$this->kernel->get( MessageDecider::class )->on( $event, EventEnvelope::inMemory( $event, '018f4e2a-7b3c-7d1e-9a2b-0000000000c1' ) );
 
@@ -188,11 +188,12 @@ final class DecisionTest extends NotificationTestCase {
 	public function test_a_message_is_never_queued_inside_a_transaction(): void {
 		$notifications = $this->kernel->get( Notifications::class );
 		$definition    = MessageCatalogue::all()[0];
+		$now           = $this->databaseNow();
 		$sent          = -1;
 
 		try {
 			$this->db->transaction(
-				static function () use ( $notifications, $definition, &$sent ): void {
+				static function () use ( $notifications, $definition, $now, &$sent ): void {
 					$count  = 0;
 					$listen = static function ( string $query ) use ( &$count ): string {
 						++$count;
@@ -203,7 +204,7 @@ final class DecisionTest extends NotificationTestCase {
 					add_filter( 'query', $listen );
 
 					try {
-						$notifications->queue( $definition, new MessageSubject( 42 ), 'outbox:42', new \DateTimeImmutable( 'now', new \DateTimeZone( 'UTC' ) ), null );
+						$notifications->queue( $definition, new MessageSubject( 42 ), 'outbox:42', $now, null );
 					} finally {
 						remove_filter( 'query', $listen );
 
@@ -374,7 +375,7 @@ final class DecisionTest extends NotificationTestCase {
 			}
 		);
 
-		$id = $service->queue( MessageCatalogue::all()[0], new MessageSubject( 42 ), 'outbox:77', new \DateTimeImmutable( 'now', new \DateTimeZone( 'UTC' ) ), null );
+		$id = $service->queue( MessageCatalogue::all()[0], new MessageSubject( 42 ), 'outbox:77', $this->databaseNow(), null );
 
 		$this->assertCount( 1, $reports, 'The failure is reported once.' );
 		$this->assertSame( ReportCode::QueueFailed, $reports[0][0] );

@@ -1,20 +1,31 @@
 <?php
 /**
- * Queues a message in a process of its own, through the kernel's wiring, and reports how it ended
+ * Queues a message, or runs one attempt of its send, in a process of its own, through the kernel's wiring, and reports how it ended
  *
  * Usage: php tests/Support/Notification/notification-probe.php <result-file> queue <request>
+ *        php tests/Support/Notification/notification-probe.php <result-file> send <request>
  *
- * The notification concurrency tests start this script through ChildProcessProbe::start(), so
- * that a message is queued on a connection of its own while the test's own connection holds a
- * lock. It boots WordPress against the installed test site with the plugin loaded, so Action
- * Scheduler is ready, and builds the container with KernelContainer over a Database whose guards
- * throw, as the tests' do; the transaction manager is the connection itself.
+ * The notification concurrency and crash tests start this script through
+ * ChildProcessProbe::start(), so that a message is queued or sent on a connection of its own while
+ * the test's own connection holds a lock or a claim, or so that a send can die the way a process
+ * does. It boots WordPress against the installed test site with the plugin loaded, so Action
+ * Scheduler is ready and WordPress's mock mailer stands in for the transport, and builds the
+ * container with KernelContainer over a Database whose guards throw, as the tests' do; the
+ * transaction manager is the connection itself.
  *
  * - `queue`: the request is base64 of a JSON object: `message_key`, a key of the catalogue;
  *   `order_id`; `source_key`; and `occurred_at`, the deciding fact's instant, UTC, as
- *   `Y-m-d H:i:s.u`. The message is queued through Notifications::queue().
+ *   `Y-m-d H:i:s.u`. The message is queued through Notifications::queue(). The report names the
+ *   row's id the queue answered (`id`).
+ * - `send`: the request's `id` is a row's, whose send job runs one attempt through
+ *   SendMessage::handle(). Its `die`, when given, kills the process with SIGKILL, as a process
+ *   that dies does: `after_claim` once the claim has committed, as the send is about to read the
+ *   row it claimed; `after_send` once the transport accepted the mail and before the attempt is
+ *   closed, after the mail's headers were written to the request's `capture` file. The report
+ *   names what handle() returned (`returned`) and the headers of every mail the mock recorded
+ *   (`mails`).
  *
- * The report names the row's id the queue answered (`id`), or any failure.
+ * Any other failure is reported as `failure`.
  *
  * @package SEOCart
  * @since   0.2.0
@@ -26,14 +37,15 @@ declare( strict_types=1 );
 use SEOCart\Notification\Application\MessageCatalogue;
 use SEOCart\Notification\Application\Notifications;
 use SEOCart\Notification\Domain\MessageSubject;
+use SEOCart\Notification\Infrastructure\Jobs\SendMessage;
 use SEOCart\Platform\Database\Database;
 use SEOCart\Platform\Database\TransactionManager;
 use SEOCart\Tests\Support\KernelContainer;
 
-// phpcs:disable WordPress.WP.AlternativeFunctions -- The probe writes its report to the file its parent reads.
+// phpcs:disable WordPress.WP.AlternativeFunctions -- The probe writes its report, and a mail's headers, to the files its parent reads.
 
-if ( 'cli' !== PHP_SAPI || ! isset( $argv[1], $argv[2], $argv[3] ) || 'queue' !== $argv[2] ) {
-	fwrite( STDERR, 'Usage: php tests/Support/Notification/notification-probe.php <result-file> queue <request>' . PHP_EOL );
+if ( 'cli' !== PHP_SAPI || ! isset( $argv[1], $argv[2], $argv[3] ) || ! in_array( $argv[2], array( 'queue', 'send' ), true ) ) {
+	fwrite( STDERR, 'Usage: php tests/Support/Notification/notification-probe.php <result-file> <queue|send> <request>' . PHP_EOL );
 
 	exit( 2 );
 }
@@ -62,23 +74,58 @@ $seocart_probe_kernel  = KernelContainer::build(
 	static function (): void {},
 	array( TransactionManager::class => static fn(): TransactionManager => $seocart_probe_db )
 );
+$seocart_probe_die     = (string) ( $seocart_probe_request['die'] ?? '' );
+
+if ( 'after_claim' === $seocart_probe_die ) {
+	add_filter(
+		'query',
+		static function ( string $query ): string {
+			if ( str_starts_with( $query, 'SELECT id, uuid, message_key' ) ) {
+				// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- No posix extension on every host: the shell kills the process.
+				exec( 'kill -9 ' . getmypid() );
+			}
+
+			return $query;
+		}
+	);
+}
+
+if ( 'after_send' === $seocart_probe_die ) {
+	add_action(
+		'wp_mail_succeeded',
+		static function () use ( $seocart_probe_request ): void {
+			file_put_contents( (string) $seocart_probe_request['capture'], (string) tests_retrieve_phpmailer_instance()->get_sent( 0 )->header );
+			// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- No posix extension on every host: the shell kills the process.
+			exec( 'kill -9 ' . getmypid() );
+		}
+	);
+}
 
 try {
-	$seocart_probe_definition = MessageCatalogue::find( MessageCatalogue::all(), (string) ( $seocart_probe_request['message_key'] ?? '' ) );
+	if ( 'queue' === $argv[2] ) {
+		$seocart_probe_definition = MessageCatalogue::find( MessageCatalogue::all(), (string) ( $seocart_probe_request['message_key'] ?? '' ) );
 
-	if ( null === $seocart_probe_definition ) {
-		throw new RuntimeException( 'The catalogue has no such message.' );
+		if ( null === $seocart_probe_definition ) {
+			throw new RuntimeException( 'The catalogue has no such message.' );
+		}
+
+		$seocart_probe_outcome = array(
+			'id' => $seocart_probe_kernel->get( Notifications::class )->queue(
+				$seocart_probe_definition,
+				new MessageSubject( (int) ( $seocart_probe_request['order_id'] ?? 0 ) ),
+				(string) ( $seocart_probe_request['source_key'] ?? '' ),
+				new DateTimeImmutable( (string) ( $seocart_probe_request['occurred_at'] ?? '' ), new DateTimeZone( 'UTC' ) ),
+				null
+			),
+		);
+	} else {
+		reset_phpmailer_instance();
+
+		$seocart_probe_outcome = array(
+			'returned' => $seocart_probe_kernel->get( SendMessage::class )->handle( array( 'id' => (int) ( $seocart_probe_request['id'] ?? 0 ) ) ),
+			'mails'    => array_map( static fn( $mail ): string => (string) $mail['header'], tests_retrieve_phpmailer_instance()->mock_sent ),
+		);
 	}
-
-	$seocart_probe_outcome = array(
-		'id' => $seocart_probe_kernel->get( Notifications::class )->queue(
-			$seocart_probe_definition,
-			new MessageSubject( (int) ( $seocart_probe_request['order_id'] ?? 0 ) ),
-			(string) ( $seocart_probe_request['source_key'] ?? '' ),
-			new DateTimeImmutable( (string) ( $seocart_probe_request['occurred_at'] ?? 'now' ), new DateTimeZone( 'UTC' ) ),
-			null
-		),
-	);
 } catch ( Throwable $seocart_probe_failure ) {
 	$seocart_probe_outcome = array( 'failure' => get_class( $seocart_probe_failure ) . ': ' . $seocart_probe_failure->getMessage() );
 }

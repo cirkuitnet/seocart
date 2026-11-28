@@ -131,6 +131,7 @@ use SEOCart\Inventory\Infrastructure\Jobs\SweepHolds;
 use SEOCart\Inventory\Infrastructure\MysqlLocationRepository;
 use SEOCart\Inventory\Infrastructure\MysqlStockRepository;
 use SEOCart\Inventory\Infrastructure\MysqlTransferRepository;
+use SEOCart\Notification\Application\Composer;
 use SEOCart\Notification\Application\Composers\OrderReceived;
 use SEOCart\Notification\Application\Composers\StaffNewOrder;
 use SEOCart\Notification\Application\Mailer;
@@ -142,6 +143,9 @@ use SEOCart\Notification\Application\NotificationSettings;
 use SEOCart\Notification\Application\OrderSummaries;
 use SEOCart\Notification\Application\ReportCode as NotificationReport;
 use SEOCart\Notification\Domain\Footer;
+use SEOCart\Notification\Infrastructure\Jobs\MessageRetention;
+use SEOCart\Notification\Infrastructure\Jobs\RecoverMessages;
+use SEOCart\Notification\Infrastructure\Jobs\SendMessage;
 use SEOCart\Notification\Infrastructure\Mail\WpMailer;
 use SEOCart\Notification\Infrastructure\MysqlMessageLog;
 use SEOCart\Order\Application\ActorCustomers;
@@ -2098,6 +2102,10 @@ final class Modules {
 		);
 		$container->bind( OrderReceived::class, static fn( Container $c ): OrderReceived => new OrderReceived( $c->get( OrderSummaries::class ), $footer ) );
 		$container->bind( StaffNewOrder::class, static fn( Container $c ): StaffNewOrder => new StaffNewOrder( $c->get( OrderSummaries::class ), $c->get( NotificationSettings::class ), static fn(): string => (string) get_option( 'admin_email' ), $footer ) );
+		// A message's composer is its catalogue entry's class, resolved here when its first message is sent; the Message-ID's host is the site's.
+		$container->bind( SendMessage::class, static fn( Container $c ): SendMessage => new SendMessage( $c->get( MysqlMessageLog::class ), MessageCatalogue::all(), static fn( string $composer ): Composer => $c->get( $composer ), $c->get( Mailer::class ), static fn(): string => (string) wp_parse_url( home_url(), PHP_URL_HOST ), $report ) );
+		$container->bind( RecoverMessages::class, static fn( Container $c ): RecoverMessages => new RecoverMessages( $c->get( MysqlMessageLog::class ), $c->get( JobQueue::class ), $report ) );
+		$container->bind( MessageRetention::class, static fn( Container $c ): MessageRetention => new MessageRetention( $c->get( MysqlMessageLog::class ) ) );
 	}
 
 	/**
