@@ -143,6 +143,72 @@ final class ProductBlocksTest extends ProductWriteTestCase {
 	}
 
 	/**
+	 * Tests that a product's name is the text of its title, whether the title was saved through kses or as typed, and that a hostile title reaches the page only escaped.
+	 *
+	 * An author without `unfiltered_html` has "Salt & Pepper" stored as `Salt &amp; Pepper`; an
+	 * administrator has it stored as typed. Both are named "Salt & Pepper". A title holding a
+	 * script, an encoded script, quotes and an ampersand is named by its text, and the state the
+	 * page prints for the store holds no `<` and parses back to that text.
+	 *
+	 * @since 0.2.0
+	 */
+	public function test_the_name_is_the_text_of_the_title_however_it_was_saved(): void {
+		$post = $this->saveSet( null, VariantSets::options(), VariantSets::variants( 'NAME', VariantSets::SIZES, VariantSets::GRINDS, array(), false ) )->postId;
+
+		$saved = array(
+			'Salt &amp; Pepper' => true,
+			'Salt & Pepper'     => false,
+		);
+
+		foreach ( $saved as $stored => $kses ) {
+			$kses ? kses_init_filters() : kses_remove_filters();
+			wp_update_post(
+				wp_slash(
+					array(
+						'ID'         => $post,
+						'post_title' => 'Salt & Pepper',
+					)
+				)
+			);
+
+			$this->assertSame( $stored, get_post_field( 'post_title', $post, 'raw' ), 'The title as WordPress stored it.' );
+
+			$this->renderOver( $this->db, $this->reporter() );
+			$this->renderBlocks( $post, ...self::BLOCKS );
+
+			$this->assertSame( 'Salt & Pepper', wp_interactivity_state( 'seocart/product' )['products'][ $post ]['name'], 'Stored as ' . $stored . '.' );
+		}
+
+		kses_remove_filters();
+		wp_update_post(
+			wp_slash(
+				array(
+					'ID'         => $post,
+					'post_title' => '&lt;script&gt;alert("x")&lt;/script&gt;<script>alert(\'y\')</script> Tom\'s "Best" &amp; Co',
+				)
+			)
+		);
+
+		$this->renderOver( $this->db, $this->reporter() );
+
+		$markup = $this->renderBlocks( $post, ...self::BLOCKS );
+		$name   = '<script>alert("x")</script> Tom\'s "Best" & Co';
+
+		// The page's own print of the store's data: core's modules registered, as on every request, and the data of the Interactivity API this render filled.
+		wp_default_script_modules();
+		add_filter( 'script_module_data_@wordpress/interactivity', array( wp_interactivity(), 'filter_script_module_interactivity_data' ) );
+		ob_start();
+		wp_script_modules()->print_script_module_data();
+		$printed = (string) ob_get_clean();
+
+		$this->assertSame( 1, preg_match( '#<script\b[^>]*\bid="wp-script-module-data-@wordpress/interactivity"[^>]*>(.*?)</script>#s', $printed, $data ), 'The page prints the store\'s state.' );
+		$this->assertStringNotContainsString( '<', $data[1], 'The state\'s JSON holds no markup.' );
+		$this->assertSame( $name, json_decode( $data[1], true )['state']['seocart/product']['products'][ $post ]['name'] );
+		$this->assertStringNotContainsString( '<script', $markup );
+		$this->assertStringNotContainsString( 'alert(', $markup, 'The name is printed in no markup.' );
+	}
+
+	/**
 	 * Tests that the price block alone loads the stylesheet and no module: a shopper does not act on it.
 	 *
 	 * @since 0.2.0

@@ -231,12 +231,31 @@ final class ProductBlocks {
 		if ( ! isset( $this->products[ $view->postId ] ) ) {
 			$first = array() === $this->products;
 
-			$this->products[ $view->postId ] = ProductState::of( $view, wp_strip_all_tags( (string) get_post_field( 'post_title', $view->postId, 'raw' ) ), $this->language->locale()->toString() );
+			$this->products[ $view->postId ] = ProductState::of( $view, self::name( $view->postId ), $this->language->locale()->toString() );
 
 			wp_interactivity_state( self::STORE, array( 'products' => array( $view->postId => $this->products[ $view->postId ] ) ) + ( $first ? $this->firstPaint() : array() ) );
 		}
 
 		return $this->products[ $view->postId ];
+	}
+
+	/**
+	 * Returns a product's name as its page shows it: the text of its post's title.
+	 *
+	 * A title is stored as HTML: one saved by an author without `unfiltered_html` passes through
+	 * kses, which writes `&` as `&amp;`, and anyone may type a character reference. The page shows
+	 * the title as text, so the name is that text: the tags taken out, then the character references
+	 * decoded once, as a browser decodes a text node. From here on it is plain text, and each output
+	 * escapes it for its context: the state's JSON, the status sentence the store writes as text,
+	 * the data layer.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param int $postId The product's post.
+	 * @return string The name.
+	 */
+	private static function name( int $postId ): string {
+		return \WP_HTML_Decoder::decode_text_node( wp_strip_all_tags( (string) get_post_field( 'post_title', $postId, 'raw' ) ) );
 	}
 
 	/**
