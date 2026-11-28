@@ -2,7 +2,8 @@
  * A scripted Store API for the store module's tests: a `fetch` that keeps one cart, refuses a write
  * based on a version the cart has left, refuses one based on a cart it does not have (`expire()`
  * drops the cart, as its expiry does), asks a logged-in shopper's write for its nonce, and can lose
- * the answer of a write it applied, as a network can.
+ * the answer of a write it applied, as a network can, or hold a write's answer until a test lets it
+ * go (`hold`).
  */
 
 const NONCE = '0123456789';
@@ -57,6 +58,7 @@ export function createFakeStore( {
 		refuse: null,
 		unavailable: [],
 		unpriced: [],
+		hold: null,
 	};
 
 	const cart = () => ( {
@@ -155,6 +157,11 @@ export function createFakeStore( {
 
 			if ( 'GET' === init.method ) {
 				return response( 200, cart() );
+			}
+
+			// A test holds a write's answer, by a promise it settles when the answer may arrive.
+			if ( store.hold ) {
+				await store.hold;
 			}
 
 			return write( init );

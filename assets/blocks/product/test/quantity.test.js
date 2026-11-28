@@ -7,7 +7,8 @@
  * Planted violations, each shown red and removed: the most kept on the product rather than on its
  * variant (the other variant's case); `select` leaving the quantity as it was (the case of a
  * selection that brings it within the most); `setQuantity` leaving the box as typed (the box's
- * cases).
+ * cases); the most put on the variant selected when the answer arrives rather than on the one the
+ * add was for (the held add's case).
  */
 
 /**
@@ -176,4 +177,41 @@ test( 'a quantity typed past the most shows the most in the box, and an add send
 	await product.actions.add( { preventDefault: () => {} } );
 
 	expect( lastSent() ).toEqual( [ { variant_id: 22, quantity: 5 } ] );
+} );
+
+test( 'the most an add learns holds for the variant it was for, though another is selected when the answer arrives', async () => {
+	// A fresh product: the cases above left the most on the 250 g variant.
+	runtime.state[ 'seocart/product' ].products[ POST ] = beans();
+	api.unavailable = [
+		{
+			line_identity: 'line-21',
+			variant_id: 21,
+			reason: 'insufficient_stock',
+			for_sale: 1,
+		},
+	];
+
+	let release;
+
+	api.hold = new Promise( ( resolve ) => {
+		release = resolve;
+	} );
+	typed( '3' );
+	within();
+
+	const adding = product.actions.add( { preventDefault: () => {} } );
+
+	pick( '1kg' );
+	release();
+	await adding;
+	api.hold = null;
+	api.unavailable = [];
+
+	expect( lastSent() ).toEqual( [ { variant_id: 21, quantity: 3 } ] );
+	expect( product.state.maxQuantity ).toBeNull();
+
+	pick( '250g' );
+
+	expect( product.state.maxQuantity ).toBe( 1 );
+	expect( product.state.quantity ).toBe( 1 );
 } );
