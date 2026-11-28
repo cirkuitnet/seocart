@@ -397,7 +397,7 @@ final class DecisionTest extends NotificationTestCase {
 	 * @since 0.2.0
 	 */
 	public function test_the_listener_hears_exactly_the_catalogues_events(): void {
-		$heard = Modules::EVENT_LISTENERS[ MessageDecider::class ] ?? array();
+		$heard = Modules::EVENT_LISTENERS[ MessageDecider::class ];
 
 		sort( $heard );
 

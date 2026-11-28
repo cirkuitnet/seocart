@@ -16,6 +16,7 @@ use SEOCart\Notification\Application\Composers\StaffNewOrder;
 use SEOCart\Notification\Domain\Audience;
 use SEOCart\Notification\Domain\MessageSubject;
 use SEOCart\Order\Domain\Event\OrderPlaced;
+use SEOCart\Support\Events\DomainEvent;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -66,7 +67,7 @@ final class MessageCatalogue {
 				key: self::ORDER_RECEIVED,
 				audience: Audience::Customer,
 				event: OrderPlaced::class,
-				decides: static fn( OrderPlaced $event ): MessageSubject => new MessageSubject( $event->orderId ),
+				decides: static fn( DomainEvent $event ): ?MessageSubject => $event instanceof OrderPlaced ? new MessageSubject( $event->orderId ) : null,
 				label: static fn(): string => __( 'Order received', 'seocart' ),
 				description: static fn(): string => __( 'Sent when an order is placed and accepted.', 'seocart' ),
 				composer: OrderReceived::class
@@ -75,7 +76,7 @@ final class MessageCatalogue {
 				key: self::STAFF_NEW_ORDER,
 				audience: Audience::Staff,
 				event: OrderPlaced::class,
-				decides: static fn( OrderPlaced $event ): MessageSubject => new MessageSubject( $event->orderId ),
+				decides: static fn( DomainEvent $event ): ?MessageSubject => $event instanceof OrderPlaced ? new MessageSubject( $event->orderId ) : null,
 				label: static fn(): string => __( 'New order', 'seocart' ),
 				description: static fn(): string => __( 'A copy of each new order with the items to pack and the ship-from location. Sent after the order is saved, never for an order that wasn\'t.', 'seocart' ),
 				composer: StaffNewOrder::class

@@ -145,6 +145,8 @@ final class SendMessageTest extends NotificationTestCase {
 	 * @dataProvider provide_closes
 	 *
 	 * @param string $close The close.
+	 *
+	 * @throws \InvalidArgumentException When the provider names a close the test does not know.
 	 */
 	public function test_each_close_of_a_taken_attempt_changes_nothing( string $close ): void {
 		$id  = $this->queuedMessage( MessageCatalogue::ORDER_RECEIVED );
@@ -159,6 +161,7 @@ final class SendMessageTest extends NotificationTestCase {
 			'refused'    => $log->closeRefused( $id, 1, 'transport_refused' ),
 			'ended'      => $log->closeEnded( $id, 1, 'failed', 'transport_refused' ),
 			'given back' => $log->giveBack( $id, 1 ),
+			default      => throw new \InvalidArgumentException( 'No close is named ' . $close . '.' ),
 		};
 
 		$row = $this->row( $id );

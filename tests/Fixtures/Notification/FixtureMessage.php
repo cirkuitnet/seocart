@@ -16,6 +16,7 @@ use SEOCart\Notification\Application\MessageDefinition;
 use SEOCart\Notification\Domain\Audience;
 use SEOCart\Notification\Domain\MessageSubject;
 use SEOCart\Order\Domain\Event\OrderPlaced;
+use SEOCart\Support\Events\DomainEvent;
 
 /**
  * One more message, declared the way the catalogue declares its own, with a composer of its own.
@@ -57,7 +58,7 @@ final class FixtureMessage {
 			key: self::KEY,
 			audience: Audience::Staff,
 			event: OrderPlaced::class,
-			decides: static fn( OrderPlaced $event ): MessageSubject => new MessageSubject( $event->orderId, self::REFERENCE_ID ),
+			decides: static fn( DomainEvent $event ): ?MessageSubject => $event instanceof OrderPlaced ? new MessageSubject( $event->orderId, self::REFERENCE_ID ) : null,
 			label: static fn(): string => 'Packing slip',
 			description: static fn(): string => 'A third message a test adds, to prove that a message is one catalogue entry and one composer.',
 			composer: FixtureComposer::class

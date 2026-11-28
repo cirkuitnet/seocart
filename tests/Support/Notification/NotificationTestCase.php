@@ -141,6 +141,8 @@ abstract class NotificationTestCase extends PlacementTestCase {
 	 * @since 0.2.0
 	 *
 	 * @return list<array<string, mixed>> The rows.
+	 *
+	 * @phpstan-impure
 	 */
 	protected function messageRows(): array {
 		return $this->db->fetchAll( 'SELECT * FROM %i ORDER BY id', $this->db->table( NotificationTables::LOG ) );
@@ -152,6 +154,8 @@ abstract class NotificationTestCase extends PlacementTestCase {
 	 * @since 0.2.0
 	 *
 	 * @return list<string> The keys, such as `notification:12`.
+	 *
+	 * @phpstan-impure
 	 */
 	protected function waitingSends(): array {
 		$keys = array();
@@ -204,6 +208,8 @@ abstract class NotificationTestCase extends PlacementTestCase {
 	 *
 	 * @param string|null $code Optional. The machine code. Default null, every line.
 	 * @return list<array{level: string, code: string, message: string, context: array<mixed>, raw: string}> The lines.
+	 *
+	 * @phpstan-impure
 	 */
 	protected function logLines( ?string $code = null ): array {
 		$lines = array();

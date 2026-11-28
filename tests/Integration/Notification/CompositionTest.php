@@ -148,7 +148,7 @@ final class CompositionTest extends NotificationTestCase {
 
 		$message = $this->kernel->get( OrderReceived::class )->draft( $order['id'], null )->write( 'en_US' );
 
-		$this->assertSame( array( 'Order number', 'Order date' ), array_column( $message->summary?->facts ?? array(), 'label' ) );
+		$this->assertSame( array( 'Order number', 'Order date' ), array_column( $message->summary->facts ?? array(), 'label' ) );
 	}
 
 	/**
@@ -197,7 +197,7 @@ final class CompositionTest extends NotificationTestCase {
 
 		$message = $this->kernel->get( OrderReceived::class )->draft( $order['id'], null )->write( 'en_US' );
 
-		$this->assertSame( array( array( 'Order note', 'Leave it by the door.' ), array( 'Gift wrap', 'Red paper' ) ), array_map( static fn( $row ): array => array( $row->label, $row->value ), $message->summary?->fields ?? array() ) );
+		$this->assertSame( array( array( 'Order note', 'Leave it by the door.' ), array( 'Gift wrap', 'Red paper' ) ), array_map( static fn( $row ): array => array( $row->label, $row->value ), $message->summary->fields ?? array() ) );
 	}
 
 	/**

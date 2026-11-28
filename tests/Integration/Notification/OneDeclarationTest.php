@@ -95,7 +95,7 @@ final class OneDeclarationTest extends NotificationTestCase {
 
 		$decided = array_column( array_filter( $this->messageRows(), static fn( array $row ): bool => (int) $row['order_id'] === $second['id'] ), 'message_key' );
 
-		$this->assertSame( array( MessageCatalogue::ORDER_RECEIVED, MessageCatalogue::STAFF_NEW_ORDER ), array_values( $decided ), 'Its switch turned off, the third message is not decided.' );
+		$this->assertSame( array( MessageCatalogue::ORDER_RECEIVED, MessageCatalogue::STAFF_NEW_ORDER ), $decided, 'Its switch turned off, the third message is not decided.' );
 
 		foreach ( NotificationSettings::settings( $catalogue ) as $setting ) {
 			delete_option( $setting->optionName() );
