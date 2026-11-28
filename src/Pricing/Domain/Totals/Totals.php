@@ -16,7 +16,9 @@ use SEOCart\Pricing\Domain\InstantFormat;
 use SEOCart\Pricing\Domain\Source;
 use SEOCart\Support\ConversionContext;
 use SEOCart\Support\Currency;
+use SEOCart\Support\DisplayTotals;
 use SEOCart\Support\Money;
+use SEOCart\Support\TaxDisplay;
 use SEOCart\Support\TaxedMoney;
 use SEOCart\Tax\Domain\CrossZonePolicy;
 use SEOCart\Tax\Domain\TaxRoundingMode;
@@ -34,13 +36,25 @@ defined( 'ABSPATH' ) || exit;
  * The grand total is the lines, which already include their discounts, plus the adjustments
  * outside a line: shipping, its discount, and fees. It is never negative: discounts are capped
  * where they are made. In this version nothing is tendered, so the amount due is the grand total.
- * Every summary figure is a net amount, so the summary adds up whatever basis each amount was
- * authored in; the authored amounts stay on the lines and adjustments, and a gross figure for
- * display is read from their taxed amounts.
+ * The summary's figures are sums of taxed amounts, never of authored ones, so the summary adds up
+ * whatever basis each amount was authored in: each of its four rows is kept without tax and with
+ * it, and the authored amounts stay on the lines and adjustments. Which of the two a surface
+ * shows is the calculation's display mode, and the rows it shows are the display, built here
+ * from the summary: no surface adds a figure up or picks a basis.
  *
  * @since 0.1.0
+ * @since 0.2.0 The display mode and the rows it shows.
  */
 final readonly class Totals {
+
+	/**
+	 * What priceEntryMode() answers when the lines' prices were entered in different bases, or there is no line.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @var string
+	 */
+	public const MIXED_ENTRY = 'mixed';
 
 	/**
 	 * The summary figures, added up from the lines and the adjustments.
@@ -72,6 +86,31 @@ final readonly class Totals {
 	 * @var array<string, SourceDiscount>
 	 */
 	private array $discounts;
+
+	/**
+	 * Whether the calculation's rows are shown with tax or without it.
+	 *
+	 * Until a policy sets it, it follows how the prices were entered: with tax when the calculation
+	 * has a line and every line's price was entered with tax, and without it otherwise, when they
+	 * were entered net, in both bases, or there is no line. An order records it.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @var TaxDisplay
+	 */
+	public TaxDisplay $taxDisplay;
+
+	/**
+	 * The rows the calculation is shown with, on its display mode's basis, which add up to its total.
+	 *
+	 * Built from the summary's figures without tax and with it; a cart, a checkout and their
+	 * answers print these and add nothing up.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @var DisplayTotals
+	 */
+	public DisplayTotals $display;
 
 	/**
 	 * Holds the result and adds up its summary.
@@ -107,6 +146,24 @@ final readonly class Totals {
 		$this->summary             = $sums['summary'];
 		$this->linesAfterDiscounts = $sums['lines'];
 		$this->discounts           = $sums['discounts'];
+		$this->taxDisplay          = AmountBasis::Gross->value === $this->priceEntryMode() ? TaxDisplay::Incl : TaxDisplay::Excl;
+		$this->display             = $this->displayed();
+	}
+
+	/**
+	 * Returns how the prices of the lines were entered: the basis they share, or MIXED_ENTRY when they differ or there is no line.
+	 *
+	 * The one place it is derived: an order records it, the order limits measure the goods on it,
+	 * and the display mode follows it.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @return string `net`, `gross` or `mixed`.
+	 */
+	public function priceEntryMode(): string {
+		$bases = array_unique( array_map( static fn( TotalsLine $line ): string => $line->line->unitPrice->basis->value, $this->lines ) );
+
+		return 1 === count( $bases ) ? (string) reset( $bases ) : self::MIXED_ENTRY;
 	}
 
 	/**
@@ -208,32 +265,33 @@ final readonly class Totals {
 	/**
 	 * Adds up the summary figures, in both currencies, and the discount of each source.
 	 *
-	 * Every figure is a sum of taxed net amounts, never of authored ones: an amount authored net
-	 * and one authored gross have no common sum, and a store with gross prices and a net shipping
-	 * rate is an ordinary one. The discount, shipping and fee figures are the nets of the
-	 * adjustments of each type, discounts below zero. The subtotal is the lines' net before their
-	 * discounts: the lines' net less the nets of the discounts inside them, which a line's figures
-	 * already include. So the subtotal, discounts, shipping and fees add up to the net, and the net
-	 * and the tax to the grand total. The base figures are the same sums of the same members' base
-	 * nets, so they add up the same way. A discount also counts toward its source's figure, with
-	 * the same taxed net and base net it adds to the discount total. The lines' own sum, net, tax
-	 * and gross, is kept too: the lines after their discounts.
+	 * Every figure is a sum of taxed amounts, never of authored ones: an amount authored net and
+	 * one authored gross have no common sum, and a store with gross prices and a net shipping rate
+	 * is an ordinary one. The discount, shipping and fee figures are the sums of the adjustments of
+	 * each type, discounts below zero. The subtotal is the lines before their discounts: the lines
+	 * less the discounts inside them, which a line's figures already include. Each sum is taken
+	 * figure by figure, so each row has its net and its gross: the four nets add up to the net,
+	 * the net and the tax to the grand total, and the four grosses to the grand total. The base
+	 * figures are the same sums of the same members' base figures, so they add up the same way. A
+	 * discount also counts toward its source's figure, with the same taxed net and base net it adds
+	 * to the discount total. The lines' own sum, net, tax and gross, is kept too: the lines after
+	 * their discounts.
 	 *
 	 * @since 0.1.0
-	 * @since 0.2.0 Answers the lines after their discounts.
+	 * @since 0.2.0 Answers the lines after their discounts, and each row's gross.
 	 *
 	 * @return array{summary: TotalsSummary, lines: TaxedMoney, discounts: array<string, SourceDiscount>} The summary, the lines after their discounts, and the discounts by source.
 	 */
 	private function summarise(): array {
 		$lines     = TaxedMoney::zero( $this->currency );
 		$baseLines = TaxedMoney::zero( $this->baseCurrency );
-		$inLines   = array( Money::zero( $this->currency ), Money::zero( $this->baseCurrency ) );
+		$inLines   = array( TaxedMoney::zero( $this->currency ), TaxedMoney::zero( $this->baseCurrency ) );
 		$byType    = array();
 		$bySource  = array();
 		$none      = $this->noDiscount();
 
 		foreach ( AdjustmentType::cases() as $type ) {
-			$byType[ $type->value ] = array( Money::zero( $this->currency ), Money::zero( $this->baseCurrency ) );
+			$byType[ $type->value ] = array( TaxedMoney::zero( $this->currency ), TaxedMoney::zero( $this->baseCurrency ) );
 		}
 
 		foreach ( $this->lines as $line ) {
@@ -248,8 +306,8 @@ final readonly class Totals {
 			$type = $adjustment->adjustment->type->value;
 
 			$byType[ $type ] = array(
-				$byType[ $type ][0]->add( $adjustment->amount->net() ),
-				$byType[ $type ][1]->add( $adjustment->base->net() ),
+				$byType[ $type ][0]->add( $adjustment->amount ),
+				$byType[ $type ][1]->add( $adjustment->base ),
 			);
 
 			if ( AdjustmentType::Discount === $adjustment->adjustment->type ) {
@@ -260,35 +318,70 @@ final readonly class Totals {
 			}
 
 			if ( AdjustmentScope::Line === $adjustment->adjustment->scope ) {
-				$inLines = array( $inLines[0]->add( $adjustment->amount->net() ), $inLines[1]->add( $adjustment->base->net() ) );
+				$inLines = array( $inLines[0]->add( $adjustment->amount ), $inLines[1]->add( $adjustment->base ) );
 			} else {
 				$taxed     = $taxed->add( $adjustment->amount );
 				$baseTaxed = $baseTaxed->add( $adjustment->base );
 			}
 		}
 
+		$subtotal     = $lines->subtract( $inLines[0] );
+		$baseSubtotal = $baseLines->subtract( $inLines[1] );
+		$discounts    = $byType[ AdjustmentType::Discount->value ];
+		$shipping     = $byType[ AdjustmentType::Shipping->value ];
+		$fees         = $byType[ AdjustmentType::Fee->value ];
+
 		$summary = new TotalsSummary(
-			$lines->net()->subtract( $inLines[0] ),
+			$subtotal->net(),
 			AmountBasis::Net->value,
-			$byType[ AdjustmentType::Discount->value ][0],
-			$byType[ AdjustmentType::Shipping->value ][0],
-			$byType[ AdjustmentType::Fee->value ][0],
+			$discounts[0]->net(),
+			$shipping[0]->net(),
+			$fees[0]->net(),
 			$taxed->net(),
 			$taxed->tax(),
 			$taxed->gross(),
-			$baseLines->net()->subtract( $inLines[1] ),
-			$byType[ AdjustmentType::Discount->value ][1],
-			$byType[ AdjustmentType::Shipping->value ][1],
-			$byType[ AdjustmentType::Fee->value ][1],
+			$baseSubtotal->net(),
+			$discounts[1]->net(),
+			$shipping[1]->net(),
+			$fees[1]->net(),
 			$baseTaxed->net(),
 			$baseTaxed->tax(),
-			$baseTaxed->gross()
+			$baseTaxed->gross(),
+			$subtotal->gross(),
+			$discounts[0]->gross(),
+			$shipping[0]->gross(),
+			$fees[0]->gross(),
+			$baseSubtotal->gross(),
+			$discounts[1]->gross(),
+			$shipping[1]->gross(),
+			$fees[1]->gross()
 		);
 
 		return array(
 			'summary'   => $summary,
 			'lines'     => $lines,
 			'discounts' => $bySource,
+		);
+	}
+
+	/**
+	 * Builds the rows the display mode shows, from the summary's figures without tax and with it.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @return DisplayTotals The rows.
+	 */
+	private function displayed(): DisplayTotals {
+		$summary = $this->summary;
+
+		return DisplayTotals::of(
+			$this->taxDisplay,
+			array( $summary->subtotal, $summary->subtotalGross ),
+			array( $summary->discountTotal, $summary->discountTotalGross ),
+			array( $summary->shippingTotal, $summary->shippingTotalGross ),
+			array( $summary->feeTotal, $summary->feeTotalGross ),
+			$summary->tax,
+			$summary->grand
 		);
 	}
 

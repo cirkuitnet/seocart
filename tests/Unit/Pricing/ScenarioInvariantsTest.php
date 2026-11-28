@@ -19,6 +19,7 @@ use SEOCart\Support\Decimal;
 use SEOCart\Support\Money;
 use SEOCart\Tests\Support\Pricing\Inputs;
 use SEOCart\Tests\Support\Pricing\ScenarioFixture;
+use SEOCart\Tests\Support\Pricing\TotalsInvariants;
 
 /**
  * Runs every scenario of both families and checks what holds for any of them.
@@ -32,6 +33,9 @@ use SEOCart\Tests\Support\Pricing\ScenarioFixture;
  * - The trace has one adjustment entry per adjustment, with its source, and one rounding entry
  *   per rounding boundary with the value before and after; totals and trace read back from JSON
  *   unchanged.
+ * - The summary's rows add up without tax and with it, in both currencies, each line before its
+ *   discounts and its discounts add up to the line after them, and the lines before their
+ *   discounts to the subtotal (TotalsInvariants::summaryProblems()).
  *
  * Planted violations, each shown red and removed:
  *
@@ -173,6 +177,19 @@ final class ScenarioInvariantsTest extends TestCase {
 
 		$this->assertSame( $totals->toArray(), json_decode( (string) json_encode( $totals->toArray() ), true ) );
 		$this->assertSame( $totals->trace->toArray(), json_decode( (string) json_encode( $totals->trace->toArray() ), true ) );
+	}
+
+	/**
+	 * Tests that the rows add up with tax and without it, and that the lines before their discounts add up to the subtotal.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @dataProvider data_scenarios
+	 *
+	 * @param ScenarioFixture $scenario The scenario.
+	 */
+	public function test_the_rows_add_up_with_tax_and_without_it( ScenarioFixture $scenario ): void {
+		$this->assertSame( array(), TotalsInvariants::summaryProblems( $scenario->run() ), $scenario->document['scenario'] );
 	}
 
 	/**

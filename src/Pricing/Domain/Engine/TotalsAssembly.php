@@ -27,7 +27,9 @@ defined( 'ABSPATH' ) || exit;
  * converts nothing: a line's discount is its amount after discounts less its subtotal, its base
  * discount is the sum of its discounts' base amounts, and its base subtotal is its base amount
  * after discounts less that base discount, so a line's base figures add up as its cart figures
- * do. Totals then adds up the summary.
+ * do. A line before its discounts is its taxed amount less its discounts' taxed amounts, figure
+ * by figure, so its net, tax and gross add up as the tax step left them. Totals then adds up the
+ * summary.
  *
  * @since 0.1.0
  */
@@ -49,15 +51,18 @@ final class TotalsAssembly {
 			$key          = $resolved->line->key;
 			$ref          = PhaseBState::lineRef( $key );
 			$baseDiscount = Money::zero( $input->baseCurrency );
+			$before       = $state->lineTaxes[ $key ]->amount;
 
 			foreach ( $state->adjustmentsOf( $key ) as $adjustment ) {
 				$baseDiscount = $baseDiscount->add( $state->authoredBases[ PhaseBState::adjustmentRef( $adjustment->position ) ] );
+				$before       = $before->subtract( $state->adjustmentTaxes[ $adjustment->position ]->amount );
 			}
 
 			$lines[] = new TotalsLine(
 				$resolved->line,
 				$resolved->lineAmount,
 				$state->afterDiscounts[ $key ]->amount->subtract( $resolved->lineAmount->amount ),
+				$before,
 				$state->lineTaxes[ $key ]->amount,
 				$state->bases[ $ref ],
 				$state->authoredBases[ $ref ]->subtract( $baseDiscount ),

@@ -25,8 +25,10 @@ defined( 'ABSPATH' ) || exit;
  * price times the quantity, as authored; the discount is the signed sum of the line's discount
  * adjustments in the same basis, so zero or negative. The amount is the line after its
  * discounts, taxed once: tax is always worked out on the discounted amount. Its components
- * share out exactly its tax. The unit gross is the line's gross divided by its quantity, for
- * display only; the line is never recomputed from it.
+ * share out exactly its tax. The line before its discounts is the amount less its discounts'
+ * taxed figures, in net, tax and gross: what the summary's subtotal adds up, and what a line
+ * shows. It is the authored subtotal only where the price was kept as it was entered. The unit
+ * gross is the line's gross divided by its quantity; the line is never recomputed from it.
  *
  * The base twins of the subtotal and the discount are what an order's line keeps in
  * `base_line_discount_minor`, for reports that sum in the base currency and never convert
@@ -48,6 +50,7 @@ final readonly class TotalsLine {
 	 * @param InputLine      $line                The line as it was priced: key, variant, quantity, unit price, source, class.
 	 * @param AuthoredAmount $lineSubtotal        Unit price times quantity, before discounts.
 	 * @param Money          $lineDiscount        The line's discounts, signed: zero or negative.
+	 * @param TaxedMoney     $beforeDiscounts     The line before discounts: the amount less its discounts' taxed figures.
 	 * @param TaxedMoney     $amount              The line after discounts: net, tax and gross.
 	 * @param TaxedMoney     $base                The same, in the base currency.
 	 * @param Money          $baseSubtotal        The subtotal in the base currency: the line's base amount after discounts less its base discount.
@@ -61,6 +64,7 @@ final readonly class TotalsLine {
 		public InputLine $line,
 		public AuthoredAmount $lineSubtotal,
 		public Money $lineDiscount,
+		public TaxedMoney $beforeDiscounts,
 		public TaxedMoney $amount,
 		public TaxedMoney $base,
 		public Money $baseSubtotal,

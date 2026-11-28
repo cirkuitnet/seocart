@@ -43,21 +43,12 @@ defined( 'ABSPATH' ) || exit;
  * rate, for the billing address's e-mail. The checkout fields' values that are no address member
  * are kept with their fields' labels and a select's option label, as the shopper sees them now.
  *
- * How the store's prices were entered is recorded from the lines: the basis they share, or
- * `mixed` when they differ.
+ * How the store's prices were entered is recorded as the calculation derives it
+ * (Totals::priceEntryMode()): the basis the lines share, or `mixed` when they differ.
  *
  * @since 0.1.0
  */
 final class OrderDocument {
-
-	/**
-	 * What the order records when its lines' prices were entered in different bases.
-	 *
-	 * @since 0.1.0
-	 *
-	 * @var string
-	 */
-	public const MIXED_ENTRY = 'mixed';
 
 	/**
 	 * Where a checkout's order comes from: the storefront.
@@ -280,28 +271,11 @@ final class OrderDocument {
 			baseTaxTotal: $summary->baseTax,
 			baseGrandTotal: $summary->baseGrand,
 			taxRoundingMode: $totals->taxRoundingMode->value,
-			priceEntryMode: self::priceEntryMode( $totals ),
+			priceEntryMode: $totals->priceEntryMode(),
 			crossZonePolicy: $totals->crossZonePolicy->value,
 			taxDisplayMode: null,
 			rateVersion: 0 === $version ? null : $version,
 			trace: array( 'entries' => $totals->trace->toArray() )
 		);
-	}
-
-	/**
-	 * Returns how the prices of the order's lines were entered: the basis they share, or MIXED_ENTRY.
-	 *
-	 * The order records it, and the order limits measure the goods on it (OrderLimits::amountOf()).
-	 *
-	 * @since 0.1.0
-	 * @since 0.2.0 Public, for the order limits.
-	 *
-	 * @param Totals $totals The totals.
-	 * @return string `net`, `gross` or `mixed`.
-	 */
-	public static function priceEntryMode( Totals $totals ): string {
-		$bases = array_unique( array_map( static fn( TotalsLine $line ): string => $line->line->unitPrice->basis->value, $totals->lines ) );
-
-		return 1 === count( $bases ) ? (string) reset( $bases ) : self::MIXED_ENTRY;
 	}
 }

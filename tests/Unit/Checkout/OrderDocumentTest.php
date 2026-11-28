@@ -74,7 +74,7 @@ final class OrderDocumentTest extends TestCase {
 	public function test_lines_of_two_bases_record_a_mixed_entry(): void {
 		$order = OrderDocument::of( self::totals( AmountBasis::Net, AmountBasis::Gross ), Locale::of( 'en_US' ), self::details(), self::sold(), null, null );
 
-		$this->assertSame( OrderDocument::MIXED_ENTRY, $order->totals->priceEntryMode );
+		$this->assertSame( Totals::MIXED_ENTRY, $order->totals->priceEntryMode );
 	}
 
 	/**

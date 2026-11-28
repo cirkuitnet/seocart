@@ -24,7 +24,7 @@ defined( 'ABSPATH' ) || exit;
  * Owns one fact: what an order limit is compared with. It is the sum of the lines after their
  * discounts, without shipping, its discounts or fees, on the basis the store entered its prices
  * in: with tax when every line's price was entered with tax, without it otherwise, as the order
- * records the basis (OrderDocument::priceEntryMode()). So it is the shelf prices a shopper was
+ * records the basis (Totals::priceEntryMode()). So it is the shelf prices a shopper was
  * shown, less what was taken off them. Every goods discount is a line's, so the lines' own figures
  * are the whole of it. The figure is the calculation's own (Totals::$linesAfterDiscounts), which
  * this class only reads, never a client's total, in the cart's currency, never converted: a
@@ -109,7 +109,7 @@ final class OrderLimits {
 	 *                                             entered gross and net otherwise; the basis, GROSS or NET.
 	 */
 	public static function amountOf( Totals $totals ): array {
-		$basis = self::GROSS === OrderDocument::priceEntryMode( $totals ) ? self::GROSS : self::NET;
+		$basis = self::GROSS === $totals->priceEntryMode() ? self::GROSS : self::NET;
 		$goods = $totals->linesAfterDiscounts;
 
 		return array(

@@ -15,7 +15,10 @@ use SEOCart\Pricing\Domain\AmountBasis;
 use SEOCart\Pricing\Domain\Totals\AdjustmentScope;
 use SEOCart\Pricing\Domain\Totals\TaxComponent;
 use SEOCart\Pricing\Domain\Totals\Totals;
+use SEOCart\Pricing\Domain\Totals\TotalsSummary;
+use SEOCart\Support\DisplayTotals;
 use SEOCart\Support\Money;
+use SEOCart\Support\TaxDisplay;
 use SEOCart\Support\TaxedMoney;
 
 /**
@@ -27,7 +30,10 @@ use SEOCart\Support\TaxedMoney;
  * - an amount's components add up to its tax, and each component's net is what its rate was
  *   charged on: the amount's net, plus for a compound rate the taxes of the rates before it;
  * - the lines and the adjustments outside a line add up to the summary's net, tax and grand, and
- *   the summary's subtotal, discounts, shipping and fees add up to its net (summaryProblems());
+ *   the summary's subtotal, discounts, shipping and fees add up to its net, and with tax to its
+ *   grand total, the rows a surface shows building on either basis (summaryProblems());
+ * - a line before its discounts and its discounts add up to the line after them, figure by figure,
+ *   and the lines before their discounts add up to the subtotal, net and gross (lineProblems());
  * - a line's subtotal and its discounts add up to its authored amount after discounts, and its
  *   discount is the sum of its discounts;
  * - no line, adjustment outside a discount, or summary figure goes below zero;
@@ -197,13 +203,16 @@ final class TotalsInvariants {
 	}
 
 	/**
-	 * Lists every way the summary fails its two identities, in the cart's currency and in the base currency.
+	 * Lists every way the summary fails its three identities, in the cart's currency and in the base currency, or its rows cannot be shown.
 	 *
-	 * Every summary figure is a net amount, whatever each amount was authored in, so in every
-	 * calculation the subtotal, discounts (signed), shipping and fees add up to the net, and the
-	 * net and the tax to the grand total.
+	 * Every summary figure is a sum of taxed amounts, whatever each amount was authored in, so in
+	 * every calculation the subtotal, discounts (signed), shipping and fees add up to the net, the
+	 * net and the tax to the grand total, and the same four rows with tax to the grand total. So
+	 * the rows a surface shows add up on either basis, and DisplayTotals builds for both modes. The
+	 * lines before their discounts are checked against the subtotal too (lineProblems()).
 	 *
 	 * @since 0.1.0
+	 * @since 0.2.0 The rows with tax, the lines before their discounts, and the rows shown in both modes.
 	 *
 	 * @param Totals $totals The totals.
 	 * @return list<string> What does not add up; none when both identities hold in both currencies.
@@ -212,12 +221,13 @@ final class TotalsInvariants {
 		$summary  = $totals->summary;
 		$problems = array();
 		$sides    = array(
-			'cart' => array( $summary->subtotal, $summary->discountTotal, $summary->shippingTotal, $summary->feeTotal, $summary->net, $summary->tax, $summary->grand ),
-			'base' => array( $summary->baseSubtotal, $summary->baseDiscountTotal, $summary->baseShippingTotal, $summary->baseFeeTotal, $summary->baseNet, $summary->baseTax, $summary->baseGrand ),
+			'cart' => array( $summary->subtotal, $summary->discountTotal, $summary->shippingTotal, $summary->feeTotal, $summary->net, $summary->tax, $summary->grand, $summary->subtotalGross, $summary->discountTotalGross, $summary->shippingTotalGross, $summary->feeTotalGross ),
+			'base' => array( $summary->baseSubtotal, $summary->baseDiscountTotal, $summary->baseShippingTotal, $summary->baseFeeTotal, $summary->baseNet, $summary->baseTax, $summary->baseGrand, $summary->baseSubtotalGross, $summary->baseDiscountTotalGross, $summary->baseShippingTotalGross, $summary->baseFeeTotalGross ),
 		);
 
-		foreach ( $sides as $side => list( $subtotal, $discounts, $shipping, $fees, $net, $tax, $grand ) ) {
-			$header = $subtotal->add( $discounts )->add( $shipping )->add( $fees );
+		foreach ( $sides as $side => list( $subtotal, $discounts, $shipping, $fees, $net, $tax, $grand, $subtotalGross, $discountsGross, $shippingGross, $feesGross ) ) {
+			$header  = $subtotal->add( $discounts )->add( $shipping )->add( $fees );
+			$withTax = $subtotalGross->add( $discountsGross )->add( $shippingGross )->add( $feesGross );
 
 			if ( ! $header->equals( $net ) ) {
 				$problems[] = sprintf( 'summary (%s): subtotal, discounts, shipping and fees come to %s, but the net is %s', $side, $header->toDecimal()->toString(), $net->toDecimal()->toString() );
@@ -226,10 +236,87 @@ final class TotalsInvariants {
 			if ( ! $net->add( $tax )->equals( $grand ) ) {
 				$problems[] = "summary ({$side}): net plus tax is not the grand total";
 			}
+
+			if ( ! $withTax->equals( $grand ) ) {
+				$problems[] = sprintf( 'summary (%s): subtotal, discounts, shipping and fees with tax come to %s, but the grand total is %s', $side, $withTax->toDecimal()->toString(), $grand->toDecimal()->toString() );
+			}
 		}
 
 		if ( 'net' !== $summary->subtotalBasis ) {
 			$problems[] = "summary: its subtotal basis is {$summary->subtotalBasis}, not net";
+		}
+
+		return array_merge( $problems, self::lineProblems( $totals ), self::displayProblems( $summary ) );
+	}
+
+	/**
+	 * Lists every way the lines before their discounts fail to add up.
+	 *
+	 * - Each line before its discounts, and the taxed figures of the discounts inside it, add up to
+	 *   the line after them, in net, tax and gross.
+	 * - A line whose price was kept as it was entered, its amount after discounts being its
+	 *   authored figure on its basis, is its authored subtotal before them on that basis too.
+	 * - The lines before their discounts add up to the summary's subtotal, net and gross.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param Totals $totals The totals.
+	 * @return list<string> What does not add up; none when everything does.
+	 */
+	public static function lineProblems( Totals $totals ): array {
+		$problems = array();
+		$before   = TaxedMoney::zero( $totals->currency );
+
+		foreach ( $totals->lines as $line ) {
+			$what  = 'line ' . $line->line->key;
+			$after = $line->beforeDiscounts;
+
+			foreach ( $totals->adjustments as $adjustment ) {
+				if ( AdjustmentScope::Line === $adjustment->adjustment->scope && $line->line->key === $adjustment->adjustment->lineKey ) {
+					$after = $after->add( $adjustment->amount );
+				}
+			}
+
+			if ( ! $after->equals( $line->amount ) ) {
+				$problems[] = sprintf( '%s: before its discounts (%s gross) and its discounts come to %s gross, but after them it is %s gross', $what, $line->beforeDiscounts->gross()->toDecimal()->toString(), $after->gross()->toDecimal()->toString(), $line->amount->gross()->toDecimal()->toString() );
+			}
+
+			$net      = AmountBasis::Net === $line->lineSubtotal->basis;
+			$authored = $line->lineSubtotal->amount;
+
+			if ( $authored->add( $line->lineDiscount )->equals( $net ? $line->amount->net() : $line->amount->gross() ) && ! $authored->equals( $net ? $line->beforeDiscounts->net() : $line->beforeDiscounts->gross() ) ) {
+				$problems[] = "{$what}: its price was kept as entered, but before its discounts it is not its authored subtotal";
+			}
+
+			$before = $before->add( $line->beforeDiscounts );
+		}
+
+		$summary = $totals->summary;
+
+		if ( ! $before->net()->equals( $summary->subtotal ) || ! $before->gross()->equals( $summary->subtotalGross ) ) {
+			$problems[] = sprintf( 'lines: before their discounts they come to %s net and %s gross, but the subtotal is %s net and %s gross', $before->net()->toDecimal()->toString(), $before->gross()->toDecimal()->toString(), $summary->subtotal->toDecimal()->toString(), $summary->subtotalGross->toDecimal()->toString() );
+		}
+
+		return $problems;
+	}
+
+	/**
+	 * Lists each display mode whose rows cannot be built from the summary, because they do not add up to its total.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param TotalsSummary $summary The summary.
+	 * @return list<string> The refusals; none when both modes build.
+	 */
+	private static function displayProblems( TotalsSummary $summary ): array {
+		$problems = array();
+
+		foreach ( TaxDisplay::cases() as $mode ) {
+			try {
+				DisplayTotals::of( $mode, array( $summary->subtotal, $summary->subtotalGross ), array( $summary->discountTotal, $summary->discountTotalGross ), array( $summary->shippingTotal, $summary->shippingTotalGross ), array( $summary->feeTotal, $summary->feeTotalGross ), $summary->tax, $summary->grand );
+			} catch ( \InvalidArgumentException $refused ) {
+				$problems[] = "summary: the rows shown {$mode->value} cannot be built: {$refused->getMessage()}";
+			}
 		}
 
 		return $problems;
