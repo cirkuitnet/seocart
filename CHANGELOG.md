@@ -249,6 +249,19 @@ seocart jobs run` and from a short tick on admin requests; `wp seocart jobs stat
   entered, and always add up: with tax, each row includes its tax and the total says how much tax
   it includes; without tax, the tax is a row of its own. Each order keeps the way it was shown and
   is shown that way afterwards; an order placed before this is shown without tax.
+- Order confirmation and new-order emails. When an order is placed and accepted, the customer
+  gets an "Order received" email, in the language they shopped in, with the order's lines,
+  totals, payment method and addresses, and the payment instructions of a bank transfer, cheque
+  or cash on delivery; the store's staff get a "New order" email with what to pack, where it
+  ships from and the customer's contact details. Both are sent in the background once the order
+  is saved, never for an order that was not, and a send the mail server refuses is tried again
+  after 1, 4, 16 and 60 minutes.
+- Settings for the store's emails, in the `notifications` group of `wp seocart settings` and the
+  settings route: the sender's name and address (WordPress's own sender until they are set), a
+  reply-to address, up to ten staff recipients (the site's administration email until they are
+  set) and a switch for each email.
+- Emails are not sent from a copy of a store: while the store is in Safe Mode its emails wait, and
+  an email not sent within 72 hours of its order is not sent at all.
 
 ### Changed
 
