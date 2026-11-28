@@ -5,7 +5,8 @@
  *
  * Planted violations, each shown red and removed: `view_item` pushed for every product when the
  * module starts (the prerendering case); `unavailable_lines` left unread after an add (the flagged
- * add's case shows the confirmation alone).
+ * add's case shows the confirmation alone); `valueSelected` answering the value the server checked
+ * whatever the selection (the checked radio button's case).
  */
 
 /**
@@ -182,6 +183,32 @@ test( 'a combination the product does not sell shows no price and cannot be adde
 	within();
 
 	expect( product.state.buttonLabel ).toBe( '«add»' );
+} );
+
+test( 'the radio button checked on each axis is the value the selection holds', () => {
+	within( { axis: 'size', value: '250g' } );
+
+	expect( product.state.valueSelected ).toBe( true );
+
+	within( { axis: 'size', value: '1kg' } );
+
+	expect( product.state.valueSelected ).toBe( false );
+
+	product.actions.select();
+
+	expect( product.state.valueSelected ).toBe( true );
+
+	within( { axis: 'size', value: '250g' } );
+
+	expect( product.state.valueSelected ).toBe( false );
+
+	product.actions.select();
+
+	expect( product.state.valueSelected ).toBe( true );
+
+	within( { axis: 'roast', value: 'light' } );
+
+	expect( product.state.valueSelected ).toBe( true );
 } );
 
 test( 'the quantity stays within one and the most the form allows', () => {

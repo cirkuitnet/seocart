@@ -94,6 +94,55 @@ final class ProductBlocksTest extends ProductWriteTestCase {
 	}
 
 	/**
+	 * Tests that the server checks the radio buttons from the selection: the closure that answers `state.valueSelected` for the page's first paint.
+	 *
+	 * The picker is rendered, every `checked` it printed taken out, and its directives processed
+	 * again: the selection's two values, and only they, are checked.
+	 *
+	 * @since 0.2.0
+	 */
+	public function test_the_server_checks_the_radio_buttons_from_the_selection(): void {
+		$post = $this->saveSet( null, VariantSets::options(), VariantSets::variants( 'CHECKED', VariantSets::SIZES, VariantSets::GRINDS, array(), false ) )->postId;
+
+		$this->renderOver( $this->db, $this->reporter() );
+
+		$markup    = $this->renderBlocks( $post, 'seocart/variant-picker' );
+		$selection = wp_interactivity_state( 'seocart/product' )['products'][ $post ]['selection'];
+		$unchecked = str_replace( ' checked ', ' ', $markup );
+
+		ksort( $selection );
+
+		$this->assertCount( 2, $selection );
+		$this->assertSame( $selection, self::checked( $markup ), 'The picker as rendered checks the selection\'s value of each axis.' );
+		$this->assertSame( array(), self::checked( $unchecked ) );
+		$this->assertSame( $selection, self::checked( wp_interactivity_process_directives( $unchecked ) ), 'The server\'s closure checks the selection\'s value of each axis, and no other.' );
+	}
+
+	/**
+	 * Returns the values a picker's markup checks, by axis.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param string $markup The markup.
+	 * @return array<string, string> The value checked on each axis, the axes sorted.
+	 */
+	private static function checked( string $markup ): array {
+		$checked = array();
+
+		preg_match_all( '/<input [^>]*>/', $markup, $inputs );
+
+		foreach ( $inputs[0] as $input ) {
+			if ( 1 === preg_match( '/\schecked(?=[\s>\/]|="")/', $input ) && 1 === preg_match( '/name="seocart-\d+-([^"]+)" value="([^"]+)"/', $input, $found ) ) {
+				$checked[ $found[1] ] = $found[2];
+			}
+		}
+
+		ksort( $checked );
+
+		return $checked;
+	}
+
+	/**
 	 * Tests that the price block alone loads the stylesheet and no module: a shopper does not act on it.
 	 *
 	 * @since 0.2.0

@@ -20,7 +20,9 @@ defined( 'ABSPATH' ) || exit;
  * The quantity is a labelled number of at least one, with a labelled button on each side; the
  * button reads "Add to cart", or "Sold out" or "Unavailable" when the selected variant cannot be
  * added, and is then marked `aria-disabled`, so it keeps its place in the tab order and keeps the
- * focus through an add. A `role="status"` region says what an add did; a `role="alert"` region
+ * focus through an add. The quantity carries `autocomplete="off"`, so a browser restoring the page
+ * after Back or a reload leaves it at what the page's state holds, which is what an add sends. A
+ * `role="status"` region says what an add did; a `role="alert"` region
  * says why one failed. The form posts nowhere: the store `seocart/product` sends the add, and
  * without a script the price and the options still read, and a sentence says adding needs one.
  * A product that sells no variant gets the sentence that it is unavailable, and no form.
@@ -30,7 +32,7 @@ defined( 'ABSPATH' ) || exit;
  *             <label class="seocart-add-to-cart__label" for="…">Quantity</label>
  *             <div class="seocart-qty">
  *                 <button class="seocart-qty__step" type="button" aria-label="Decrease quantity">−</button>
- *                 <input class="seocart-qty__input" id="…" type="number" min="1" value="1">
+ *                 <input class="seocart-qty__input" id="…" type="number" min="1" autocomplete="off" value="1">
  *                 <button class="seocart-qty__step" type="button" aria-label="Increase quantity">+</button>
  *             </div>
  *         </div>
@@ -70,7 +72,7 @@ final class AddToCartForm {
 			. '<label class="seocart-add-to-cart__label" for="' . esc_attr( $input ) . '">' . esc_html( $strings['quantity'] ) . '</label>'
 			. '<div class="seocart-qty">'
 			. '<button class="seocart-qty__step" type="button" aria-label="' . esc_attr( $strings['decrease'] ) . '" data-wp-on--click="actions.decrease"><span aria-hidden="true">&minus;</span></button>'
-			. '<input class="seocart-qty__input" id="' . esc_attr( $input ) . '" type="number" inputmode="numeric" min="1" step="1" value="' . esc_attr( (string) $product['quantity'] ) . '" data-wp-bind--value="state.quantity" data-wp-bind--max="state.maxQuantity" data-wp-on--change="actions.setQuantity">'
+			. '<input class="seocart-qty__input" id="' . esc_attr( $input ) . '" type="number" inputmode="numeric" min="1" step="1" autocomplete="off" value="' . esc_attr( (string) $product['quantity'] ) . '" data-wp-bind--value="state.quantity" data-wp-bind--max="state.maxQuantity" data-wp-on--change="actions.setQuantity">'
 			. '<button class="seocart-qty__step" type="button" aria-label="' . esc_attr( $strings['increase'] ) . '" data-wp-on--click="actions.increase"><span aria-hidden="true">+</span></button>'
 			. '</div>'
 			. '</div>'

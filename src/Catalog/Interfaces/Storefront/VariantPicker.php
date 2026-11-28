@@ -28,12 +28,19 @@ defined( 'ABSPATH' ) || exit;
  * shopper can move through the combinations. A combination the product does not sell, or that the
  * sellability rule refuses, has no variant, so it reads as unavailable too.
  *
+ * Which radio button is checked is the selection's, and nothing else's: the server checks the
+ * selected value of each axis, and the store binds each button's `checked` to the selection, so a
+ * button the browser restored after Back or a reload is put back as the script starts, and the
+ * button checked, the legend, the price and the variant added always agree. `autocomplete="off"`
+ * keeps the browser from restoring a button at all, which is what holds them together before the
+ * script runs, and in a browser without it.
+ *
  *     <div class="seocart-variant-picker">
  *         <fieldset class="seocart-options">
  *             <legend class="seocart-options__legend">Size <span class="seocart-options__current">250 g</span></legend>
  *             <div class="seocart-options__values">
  *                 <label class="seocart-pill">
- *                     <input class="seocart-pill__input" type="radio" name="…" value="250g" checked>
+ *                     <input class="seocart-pill__input" type="radio" name="…" value="250g" autocomplete="off" checked>
  *                     <span class="seocart-pill__label">250 g</span>
  *                     <span class="seocart-visually-hidden"></span>
  *                 </label>
@@ -73,7 +80,7 @@ final class VariantPicker {
 				. '<div class="seocart-options__values">';
 
 			foreach ( $axis['values'] as $value ) {
-				$markup .= self::pill( $postId, $axis['key'], $value, ( $product['selection'][ $axis['key'] ] ?? null ) === $value['key'], $images );
+				$markup .= self::pill( $postId, $axis['key'], $value, ProductState::valueSelected( $product, $axis['key'], $value['key'] ), $images );
 			}
 
 			$markup .= '</div></fieldset>';
@@ -106,7 +113,7 @@ final class VariantPicker {
 		}
 
 		return '<label class="seocart-pill" ' . wp_interactivity_data_wp_context( array( 'value' => $value['key'] ) ) . ' data-wp-class--is-unavailable="state.valueUnavailable">'
-			. '<input class="seocart-pill__input" type="radio" name="' . esc_attr( 'seocart-' . $postId . '-' . $axisKey ) . '" value="' . esc_attr( $value['key'] ) . '"' . ( $selected ? ' checked' : '' ) . ' data-wp-on--change="actions.select">'
+			. '<input class="seocart-pill__input" type="radio" name="' . esc_attr( 'seocart-' . $postId . '-' . $axisKey ) . '" value="' . esc_attr( $value['key'] ) . '" autocomplete="off"' . ( $selected ? ' checked' : '' ) . ' data-wp-bind--checked="state.valueSelected" data-wp-on--change="actions.select">'
 			. $picture
 			. '<span class="seocart-pill__label">' . esc_html( $value['label'] ) . '</span>'
 			. '<span class="seocart-visually-hidden" data-wp-text="state.valueUnavailableText"></span>'

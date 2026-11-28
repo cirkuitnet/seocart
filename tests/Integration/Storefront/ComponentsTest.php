@@ -93,10 +93,12 @@ final class ComponentsTest extends WP_UnitTestCase {
 		$this->assertSame( 2, substr_count( $markup, '<fieldset class="seocart-options"' ) );
 		$this->assertSame( 5, substr_count( $markup, 'type="radio"' ) );
 		$this->assertSame( 2, substr_count( $markup, ' checked ' ) );
+		$this->assertSame( 5, substr_count( $markup, ' autocomplete="off" ' ), 'No radio button is restored by the browser.' );
+		$this->assertSame( 5, substr_count( $markup, ' data-wp-bind--checked="state.valueSelected" ' ), 'Every radio button is checked by the selection.' );
 		$this->assertStringContainsString( '<legend class="seocart-options__legend">Size <span class="seocart-options__current" data-wp-text="state.axisValueLabel">250 g</span></legend>', $markup );
 		$this->assertStringContainsString( '<legend class="seocart-options__legend">Grind <span class="seocart-options__current" data-wp-text="state.axisValueLabel">Whole bean</span></legend>', $markup );
-		$this->assertStringContainsString( '<input class="seocart-pill__input" type="radio" name="seocart-41-size" value="250g" checked data-wp-on--change="actions.select">', $markup );
-		$this->assertStringContainsString( '<label class="seocart-pill" data-wp-context=\'{"value":"1kg"}\' data-wp-class--is-unavailable="state.valueUnavailable"><input class="seocart-pill__input" type="radio" name="seocart-41-size" value="1kg" data-wp-on--change="actions.select"><span class="seocart-pill__swatch" aria-hidden="true" style="background-color:#7a4b2a"></span><span class="seocart-pill__label">1 kg</span>', $markup );
+		$this->assertStringContainsString( '<input class="seocart-pill__input" type="radio" name="seocart-41-size" value="250g" autocomplete="off" checked data-wp-bind--checked="state.valueSelected" data-wp-on--change="actions.select">', $markup );
+		$this->assertStringContainsString( '<label class="seocart-pill" data-wp-context=\'{"value":"1kg"}\' data-wp-class--is-unavailable="state.valueUnavailable"><input class="seocart-pill__input" type="radio" name="seocart-41-size" value="1kg" autocomplete="off" data-wp-bind--checked="state.valueSelected" data-wp-on--change="actions.select"><span class="seocart-pill__swatch" aria-hidden="true" style="background-color:#7a4b2a"></span><span class="seocart-pill__label">1 kg</span>', $markup );
 		$this->assertLessThan( strpos( $markup, 'Grind' ), strpos( $markup, 'Size' ), 'The axes are in the product\'s order.' );
 	}
 
@@ -122,7 +124,7 @@ final class ComponentsTest extends WP_UnitTestCase {
 		$this->assertStringStartsWith( '<form class="seocart-add-to-cart" data-wp-interactive="seocart/product" data-wp-context=\'{"postId":41}\' data-wp-on--submit="actions.add"', $markup );
 		$this->assertStringNotContainsString( 'action=', $markup, 'The form posts nowhere.' );
 		$this->assertStringContainsString( '<label class="seocart-add-to-cart__label" for="seocart-quantity-41">Quantity</label>', $markup );
-		$this->assertStringContainsString( 'id="seocart-quantity-41" type="number" inputmode="numeric" min="1" step="1" value="1"', $markup );
+		$this->assertStringContainsString( 'id="seocart-quantity-41" type="number" inputmode="numeric" min="1" step="1" autocomplete="off" value="1"', $markup );
 		$this->assertStringContainsString( 'aria-label="Decrease quantity"', $markup );
 		$this->assertStringContainsString( 'aria-label="Increase quantity"', $markup );
 		$this->assertStringContainsString( '<button class="seocart-button seocart-button--block seocart-button--large" type="submit" aria-disabled="false"', $markup );

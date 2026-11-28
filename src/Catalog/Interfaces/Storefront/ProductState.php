@@ -26,8 +26,9 @@ defined( 'ABSPATH' ) || exit;
  * Each variant is `{ id, values, label, price, compareAt, inStock }`, its prices `{ minor, text }`
  * as the server wrote them, or null when it has none in the page's currency; nothing in it is a
  * count of units, and nothing depends on the visitor. The selection is the variant the page shows
- * first. The questions the markup asks of it, which variant is selected and what the button
- * reads, are answered here for the server's first paint and by the store's getters after a change.
+ * first. The questions the markup asks of it, which variant is selected, which radio button is
+ * checked and what the button reads, are answered here for the server's first paint and by the
+ * store's getters after a change.
  *
  * @since 0.2.0
  *
@@ -134,6 +135,22 @@ final class ProductState {
 		}
 
 		return $variant['inStock'] ? 'add' : 'sold_out';
+	}
+
+	/**
+	 * Tells whether a value is the one an axis has selected: the radio button the picker checks.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param array  $product  The product's state.
+	 * @param string $axisKey  The axis.
+	 * @param string $valueKey The value.
+	 * @return bool True when the selection holds that value on that axis.
+	 *
+	 * @phpstan-param State $product
+	 */
+	public static function valueSelected( array $product, string $axisKey, string $valueKey ): bool {
+		return ( $product['selection'][ $axisKey ] ?? null ) === $valueKey;
 	}
 
 	/**

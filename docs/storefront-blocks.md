@@ -60,12 +60,17 @@ The page prints each product's state once, under its post's id: `state.products[
 module adds `adding`, `status` and `alert` to a product's state, and `max` after an add the store flags short
 of stock.
 
-Its getters are `priceText`, `compareAtText`, `axisValueLabel`, `valueUnavailable`, `valueUnavailableText`,
-`buttonLabel`, `cannotAdd`, `adding`, `quantity`, `maxQuantity`, `statusText` and `alertText`. The server
-answers six of them for the page's first paint: `priceText`, `compareAtText`, `axisValueLabel`, `buttonLabel`,
-`cannotAdd` and `quantity`. Its actions are `select`, `decrease`, `increase`, `setQuantity` and `add`, and its
-callback `viewItem` pushes `view_item`. It shows the text the server wrote for each price, and computes with
-none.
+Its getters are `priceText`, `compareAtText`, `axisValueLabel`, `valueSelected`, `valueUnavailable`,
+`valueUnavailableText`, `buttonLabel`, `cannotAdd`, `adding`, `quantity`, `maxQuantity`, `statusText` and
+`alertText`. The server answers seven of them for the page's first paint: `priceText`, `compareAtText`,
+`axisValueLabel`, `valueSelected`, `buttonLabel`, `cannotAdd` and `quantity`. Its actions are `select`,
+`decrease`, `increase`, `setQuantity` and `add`, and its callback `viewItem` pushes `view_item`. It shows the
+text the server wrote for each price, and computes with none.
+
+Each radio button's `checked` is bound to `valueSelected`, so the button checked is always the selection's:
+one the browser restores after Back or a reload is put back as the page starts, and the legend, the price and
+the variant an add sends follow the same selection. The radio buttons and the quantity carry
+`autocomplete="off"`, so the browser restores neither before the script runs.
 
 ### `seocart/store`
 

@@ -18,6 +18,11 @@
  * published declaration (docs/data-layer.md). Every class the blocks print is one docs/styling.md
  * publishes. A screenshot of the page at each width is kept in the test's output folder.
  *
+ * Across navigations: after Back, after a reload, and after Back to a page the browser kept in its
+ * back-forward cache, the option checked, the legends, the price and the variant an add sends are
+ * one variant; after Back with the storefront's modules blocked, the option checked is the one the
+ * server checked, as its legend and its price are.
+ *
  * Over HTTP: the page is the same bytes for a guest with a cart and without one, and sets no
  * cookie. The stylesheet the site serves declares the same variables as its source. In the
  * editor, each block inserted in a product's content shows the server's preview of it.
@@ -159,11 +164,40 @@ async function openProduct(
 	product: BlockProduct
 ): Promise< void > {
 	await page.goto( product.link );
+	await started( page );
+}
+
+/**
+ * Waits until a product page's blocks have started: its view_item is pushed.
+ *
+ * @param page The shopper's page.
+ */
+async function started( page: Page ): Promise< void > {
 	await page.waitForFunction( () =>
 		(
 			( window as unknown as { dataLayer?: Array< { event: string } > } )
 				.dataLayer ?? []
 		).some( ( entry ) => 'view_item' === entry.event )
+	);
+}
+
+/**
+ * Returns how the browser came to the page's document: `navigate`, `reload` or `back_forward`.
+ *
+ * A page the browser kept in its back-forward cache keeps the type of the navigation that first
+ * loaded it.
+ *
+ * @param page The shopper's page.
+ * @return The navigation's type.
+ */
+async function navigationType( page: Page ): Promise< string > {
+	return page.evaluate(
+		() =>
+			(
+				performance.getEntriesByType(
+					'navigation'
+				)[ 0 ] as PerformanceNavigationTiming
+			 ).type
 	);
 }
 
@@ -296,6 +330,87 @@ async function checkPublishedClasses( page: Page ): Promise< void > {
 	expect( ours.filter( ( name ) => ! published.includes( name ) ) ).toEqual(
 		[]
 	);
+}
+
+/** What a product's page shows of its selection, and what an add then sends. */
+interface ShownAndSent {
+	checked: string[];
+	legends: string[];
+	price: string | null;
+	box: string;
+	sent: { variant_id: number; quantity: number };
+}
+
+/**
+ * Reads what a product's page shows of its selection, the value checked on each option, the
+ * legends, the price and the quantity in its box, then adds and reads what the add sent.
+ *
+ * @param page The shopper's page.
+ * @return What the page showed and sent.
+ */
+async function shownAndSent( page: Page ): Promise< ShownAndSent > {
+	const { button, quantity } = form( page );
+	const checked = await page
+		.locator( '.seocart-pill__input:checked' )
+		.evaluateAll( ( inputs ) =>
+			inputs.map( ( input ) => ( input as HTMLInputElement ).value )
+		);
+	const legends = await page
+		.locator( '.seocart-options__current' )
+		.allTextContents();
+	const price = await page.locator( '.seocart-price__amount' ).textContent();
+	const box = await quantity.inputValue();
+	const [ request ] = await Promise.all( [
+		page.waitForRequest(
+			( candidate ) =>
+				'POST' === candidate.method() &&
+				decodeURIComponent( candidate.url() ).includes(
+					'seocart/store/v1/cart/lines'
+				)
+		),
+		button.click(),
+	] );
+
+	return {
+		checked,
+		legends,
+		price,
+		box,
+		sent: request.postDataJSON().lines[ 0 ],
+	};
+}
+
+/**
+ * Checks that what a coffee page showed and sent is one variant: the values checked, the legends,
+ * the price, and the variant and the quantity the add sent.
+ *
+ * @param seen    What the page showed and sent.
+ * @param product The coffee product.
+ */
+function expectOneVariant( seen: ShownAndSent, product: BlockProduct ): void {
+	const index = COFFEE_VARIANTS.findIndex( ( variant ) =>
+		COFFEE_AXES.every(
+			( axis, at ) => variant.values[ axis.key ] === seen.checked[ at ]
+		)
+	);
+
+	expect( seen.checked ).toHaveLength( COFFEE_AXES.length );
+	expect( index ).toBeGreaterThanOrEqual( 0 );
+	expect( seen.legends ).toEqual(
+		COFFEE_AXES.map(
+			( axis, at ) =>
+				axis.values.find(
+					( value ) => value.key === seen.checked[ at ]
+				)?.label
+		)
+	);
+	expect( seen.price ).toBe(
+		`$${ ( COFFEE_VARIANTS[ index ].priceMinor / 100 ).toFixed( 2 ) }`
+	);
+	expect( seen.sent ).toEqual( {
+		variant_id: product.variants[ index ].id,
+		quantity: Number( seen.box ),
+	} );
 }
 
 for ( const width of WIDTHS ) {
@@ -684,6 +799,158 @@ for ( const width of WIDTHS ) {
 		} );
 	} );
 }
+
+test.describe( "A product's page across navigations", () => {
+	let coffee: BlockProduct;
+	let shop: { context: BrowserContext; page: Page };
+
+	test.beforeAll( async ( { requestUtils } ) => {
+		coffee = await createBlockProduct(
+			requestUtils,
+			'Product blocks navigation',
+			COFFEE_AXES,
+			COFFEE_VARIANTS
+		);
+	} );
+
+	test.afterAll( async ( { requestUtils } ) => {
+		await trashBlockProduct( requestUtils, coffee.id );
+	} );
+
+	test.beforeEach( async ( { browser } ) => {
+		shop = await shopper( browser, WIDTHS[ 0 ].viewport );
+	} );
+
+	test.afterEach( async () => {
+		await shop.context.close();
+	} );
+
+	/**
+	 * Opens the coffee page and picks 1 kg, so the page shows a variant other than the server's.
+	 *
+	 * @param page The shopper's page.
+	 */
+	async function pickOneKilo( page: Page ): Promise< void > {
+		await openProduct( page, coffee );
+		await pick( page, '1 kg' );
+
+		await expect(
+			page.locator( '.seocart-options__current' ).first()
+		).toHaveText( '1 kg' );
+	}
+
+	test( 'after Back, the option checked, the legends, the price and the variant an add sends are one variant', async () => {
+		const { page } = shop;
+
+		await pickOneKilo( page );
+		await page.goto( home() );
+		await page.goBack();
+		await started( page );
+
+		expect( await navigationType( page ) ).toBe( 'back_forward' );
+		expectOneVariant( await shownAndSent( page ), coffee );
+	} );
+
+	test( 'after a reload, the option checked, the legends, the price and the variant an add sends are one variant', async () => {
+		const { page } = shop;
+
+		await pickOneKilo( page );
+		await page.reload();
+		await started( page );
+
+		expect( await navigationType( page ) ).toBe( 'reload' );
+		expectOneVariant( await shownAndSent( page ), coffee );
+	} );
+
+	test( 'after Back, before the script runs, the option checked is the one the server checked', async () => {
+		const { page } = shop;
+
+		await pickOneKilo( page );
+		await page.route( /\/build\/blocks\/[a-z-]+\.js/, ( route ) =>
+			route.abort()
+		);
+		await page.goto( home() );
+		await page.goBack();
+
+		expect(
+			await page
+				.locator( '.seocart-pill__input:checked' )
+				.evaluateAll( ( inputs ) =>
+					inputs.map(
+						( input ) => ( input as HTMLInputElement ).value
+					)
+				)
+		).toEqual( [ '250g', 'light' ] );
+		await expect( page.locator( '.seocart-options__current' ) ).toHaveText(
+			[ '250 g', 'Light' ]
+		);
+		await expect( page.locator( '.seocart-price__amount' ) ).toHaveText(
+			'$12.50'
+		);
+		expect( await page.evaluate( () => 'dataLayer' in window ) ).toBe(
+			false
+		);
+	} );
+
+	test( 'a page the browser kept in its back-forward cache comes back as the shopper left it', async ( {
+		playwright,
+		browserName,
+		launchOptions,
+	} ) => {
+		// Playwright turns the cache off in the browsers it launches; this browser keeps it.
+		const browser = await playwright[ browserName ].launch( {
+			...launchOptions,
+			ignoreDefaultArgs: [ '--disable-back-forward-cache' ],
+		} );
+
+		try {
+			const { page } = await shopper( browser, WIDTHS[ 0 ].viewport );
+
+			await page.addInitScript( () =>
+				window.addEventListener( 'pageshow', ( event ) => {
+					if ( event.persisted ) {
+						(
+							window as unknown as { seocartRestored?: boolean }
+						 ).seocartRestored = true;
+					}
+				} )
+			);
+			await pickOneKilo( page );
+			await page.goto( home() );
+			await page.goBack( { waitUntil: 'commit' } );
+			await page.waitForFunction(
+				() =>
+					'complete' === document.readyState &&
+					(
+						(
+							window as unknown as {
+								dataLayer?: Array< { event: string } >;
+							}
+						 ).dataLayer ?? []
+					).some( ( entry ) => 'view_item' === entry.event )
+			);
+
+			const restored = await page.evaluate( () =>
+				Boolean(
+					( window as unknown as { seocartRestored?: boolean } )
+						.seocartRestored
+				)
+			);
+
+			test.skip(
+				! restored,
+				'The browser kept no page in its back-forward cache.'
+			);
+
+			const seen = await shownAndSent( page );
+
+			expect( seen.checked ).toEqual( [ '1kg', 'light' ] );
+			expectOneVariant( seen, coffee );
+		} finally {
+			await browser.close();
+		}
+	} );
+} );
 
 test.describe( 'Product blocks over HTTP and in the editor', () => {
 	let coffee: BlockProduct;

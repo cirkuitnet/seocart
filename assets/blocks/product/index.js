@@ -8,7 +8,9 @@
  * picker and its form, are siblings that share that one state, each naming the post in its context.
  *
  * Picking a value selects the variant of the new combination, and the price, the legends and the
- * button follow; a value that makes no variant that can be bought with the others is marked
+ * button follow. Each radio button's `checked` is bound to the selection too, so one the browser
+ * restored after Back or a reload is put back as the page starts. A value that makes no variant
+ * that can be bought with the others is marked
  * unavailable and stays selectable. The module never computes with a price: it shows the text the
  * server wrote for the variant selected. An add goes through the store `seocart/store`, which owns
  * every request; the button reads "Adding…" and is busy meanwhile, keeps the focus, and the form
@@ -93,6 +95,11 @@ const { state } = store( 'seocart/product', {
 		},
 		get axisValueLabel() {
 			return valueLabel( state.product, getContext().axis );
+		},
+		get valueSelected() {
+			const { axis, value } = getContext();
+
+			return state.product.selection[ axis ] === value;
 		},
 		get valueUnavailable() {
 			const { axis, value } = getContext();

@@ -251,13 +251,15 @@ final class ProductBlocks {
 	 * @return array<string, \Closure> The closures, by the name of the getter each stands for.
 	 */
 	private function firstPaint(): array {
-		$product  = fn(): ?array => $this->products[ (int) ( wp_interactivity_get_context( self::STORE )['postId'] ?? 0 ) ] ?? null;
+		$context  = static fn( string $key ): string => (string) ( wp_interactivity_get_context( self::STORE )[ $key ] ?? '' );
+		$product  = fn(): ?array => $this->products[ (int) $context( 'postId' ) ] ?? null;
 		$selected = static fn( ?array $state ): ?array => null === $state ? null : ProductState::selected( $state );
 
 		return array(
 			'priceText'      => static fn(): string => $selected( $product() )['price']['text'] ?? '',
 			'compareAtText'  => static fn(): string => $selected( $product() )['compareAt']['text'] ?? '',
-			'axisValueLabel' => static fn(): string => null === $product() ? '' : ProductState::valueLabel( $product(), (string) ( wp_interactivity_get_context( self::STORE )['axis'] ?? '' ) ),
+			'axisValueLabel' => static fn(): string => null === $product() ? '' : ProductState::valueLabel( $product(), $context( 'axis' ) ),
+			'valueSelected'  => static fn(): bool => null !== $product() && ProductState::valueSelected( $product(), $context( 'axis' ), $context( 'value' ) ),
 			'buttonLabel'    => fn(): string => $this->strings()[ ProductState::buttonLabel( $selected( $product() ) ) ],
 			'cannotAdd'      => static fn(): bool => ! ProductState::canAdd( $selected( $product() ) ),
 			'quantity'       => static fn(): int => $product()['quantity'] ?? 1,
