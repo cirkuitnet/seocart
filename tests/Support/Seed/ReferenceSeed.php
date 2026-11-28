@@ -24,6 +24,7 @@ use SEOCart\Customer\Infrastructure\CustomerTables;
 use SEOCart\Inventory\Domain\LedgerReason;
 use SEOCart\Inventory\Infrastructure\InventoryTables;
 use SEOCart\Inventory\Infrastructure\MysqlLocationRepository;
+use SEOCart\Notification\Infrastructure\NotificationTables;
 use SEOCart\Order\Infrastructure\OrderTables;
 use SEOCart\Payment\Infrastructure\PaymentTables;
 use SEOCart\Payment\Infrastructure\RefundClaimTables;
@@ -385,6 +386,7 @@ final class ReferenceSeed {
 			PromotionTables::CONDITIONS          => 'No condition is evaluated yet, so none is seeded.',
 			PromotionTables::USAGE               => 'Only an order uses a promotion, and there are no orders yet.',
 			CustomerTables::CUSTOMERS            => 'A customer record is created at a user\'s first order placed while logged in, and the dataset has no orders yet; its link is read by its unique key, and doctor\'s pages of linked records by the primary key.',
+			NotificationTables::LOG              => 'A message is decided for an accepted order, and the dataset has no orders yet; the sweep and doctor read the record by its status and age.',
 		) + array_fill_keys( OrderTables::names(), 'The dataset has no orders yet: placing orders is a workload of its own.' )
 			+ array_fill_keys( PaymentTables::names(), 'A payment is made for an order, and the dataset has no orders yet.' )
 			+ array( PaymentTables::OFFLINE_PAYMENTS => 'A payment received offline is recorded for a paid order, and the dataset has no orders yet; its one statement writes it beside its ledger row, found by the row\'s id.' )
