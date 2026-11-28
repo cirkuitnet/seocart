@@ -57,8 +57,9 @@ The page prints each product's state once, under its post's id: `state.products[
 `label`, `swatch`, `image`). `variants` lists the variants a visitor may buy, each
 `{ id, values, label, price, compareAt, inStock }`, a price being `{ minor, text }` in the page's currency, or
 `null` for none. `selection` is the value selected on each option, and `quantity` is 1. In the browser the
-module adds `adding`, `status` and `alert` to a product's state, and `max` after an add the store flags short
-of stock.
+module adds `adding`, `status` and `alert` to a product's state, and `max` to a variant after an add the store
+flags short of that variant's stock; `maxQuantity` is the selected variant's `max`, and the quantity is kept
+within it.
 
 Its getters are `priceText`, `compareAtText`, `axisValueLabel`, `valueSelected`, `valueUnavailable`,
 `valueUnavailableText`, `buttonLabel`, `cannotAdd`, `adding`, `quantity`, `maxQuantity`, `statusText` and

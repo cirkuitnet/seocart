@@ -69,3 +69,53 @@ export function coffee() {
 		quantity: 1,
 	};
 }
+
+/**
+ * A product's state with one axis and two variants, both priced and in stock, for the quantity's
+ * tests: the most an add may ask for, learned for one variant, is not the other's.
+ *
+ * | size  | variant     |
+ * |-------|-------------|
+ * | 250 g | 21: 18,00 € |
+ * | 1 kg  | 22: 58,00 € |
+ *
+ * @return {Object} A fresh copy of the state.
+ */
+export function beans() {
+	const price = ( minor, text ) => ( { minor, text } );
+
+	return {
+		uuid: '0193b7a2-7c1e-7d2a-9f00-5e1a2b3c4d60',
+		name: 'Espresso beans',
+		axes: [
+			{
+				key: 'size',
+				label: 'Size',
+				values: [
+					{ key: '250g', label: '250 g', swatch: null, image: null },
+					{ key: '1kg', label: '1 kg', swatch: null, image: null },
+				],
+			},
+		],
+		variants: [
+			{
+				id: 21,
+				values: { size: '250g' },
+				label: '250 g',
+				price: price( 1800, '18,00 €' ),
+				compareAt: null,
+				inStock: true,
+			},
+			{
+				id: 22,
+				values: { size: '1kg' },
+				label: '1 kg',
+				price: price( 5800, '58,00 €' ),
+				compareAt: null,
+				inStock: true,
+			},
+		],
+		selection: { size: '250g' },
+		quantity: 1,
+	};
+}

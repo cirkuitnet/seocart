@@ -659,6 +659,78 @@ for ( const width of WIDTHS ) {
 			await expectNoViolations( page );
 		} );
 
+		test( 'the most an add learned holds for its variant only, and the box shows the quantity an add sends', async () => {
+			const { page } = shop;
+			const { button, quantity, status, root } = form( page );
+			const increase = root.locator( '.seocart-qty__step' ).last();
+
+			/**
+			 * Types a quantity into the box and leaves it.
+			 *
+			 * @param value What is typed.
+			 */
+			const type = async ( value: string ) => {
+				await quantity.fill( value );
+				await quantity.blur();
+			};
+
+			await openProduct( page, coffee );
+			await pick( page, '1 kg' );
+			await increase.click();
+			await button.click();
+
+			await expect( status ).toHaveText(
+				'Only 1 available. Your cart holds 2.'
+			);
+			await expect( quantity ).toHaveAttribute( 'max', '1' );
+
+			// 250 g has no most: its quantity goes past 1.
+			await pick( page, '250 g' );
+
+			await expect( quantity ).not.toHaveAttribute( 'max', '1' );
+
+			await increase.click();
+			await increase.click();
+
+			await expect( quantity ).toHaveValue( '3' );
+
+			// Back on 1 kg, the quantity is brought within its most.
+			await pick( page, '1 kg' );
+
+			await expect( quantity ).toHaveAttribute( 'max', '1' );
+			await expect( quantity ).toHaveValue( '1' );
+
+			// A quantity typed past the most, or below one, shows what an add sends.
+			await type( '5' );
+
+			await expect( quantity ).toHaveValue( '1' );
+
+			await pick( page, '250 g' );
+			await type( '0' );
+
+			await expect( quantity ).toHaveValue( '1' );
+
+			await type( '4' );
+
+			const [ request ] = await Promise.all( [
+				page.waitForRequest(
+					( candidate ) =>
+						'POST' === candidate.method() &&
+						decodeURIComponent( candidate.url() ).includes(
+							'seocart/store/v1/cart/lines'
+						)
+				),
+				button.click(),
+			] );
+
+			expect( request.postDataJSON().lines ).toEqual( [
+				{ variant_id: coffee.variants[ 0 ].id, quantity: 4 },
+			] );
+			await expect( status ).toHaveText(
+				'Added to cart: Product blocks coffee · 250 g / Light'
+			);
+		} );
+
 		test( 'a refused write is said in the alert region', async () => {
 			const { page } = shop;
 			const { button, status, alert } = form( page );

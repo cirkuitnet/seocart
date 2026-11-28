@@ -14,7 +14,10 @@
  * unavailable and stays selectable. The module never computes with a price: it shows the text the
  * server wrote for the variant selected. An add goes through the store `seocart/store`, which owns
  * every request; the button reads "Adding…" and is busy meanwhile, keeps the focus, and the form
- * then says what came of it (outcome.js). The data layer gets `view_item` once per product, when
+ * then says what came of it (outcome.js). The most an add may ask for is learned for one variant,
+ * from an add the store flagged short of its stock, and kept on that variant: the quantity is held
+ * within the selected variant's most, brought within it when the selection changes, and the box
+ * always shows the quantity an add sends. The data layer gets `view_item` once per product, when
  * the page is first shown, and `add_to_cart` for each add the store accepted.
  */
 
@@ -127,7 +130,7 @@ const { state } = store( 'seocart/product', {
 			return state.product.quantity;
 		},
 		get maxQuantity() {
-			return state.product.max ?? null;
+			return state.selected?.max ?? null;
 		},
 		get statusText() {
 			return state.product.status ?? '';
@@ -141,6 +144,10 @@ const { state } = store( 'seocart/product', {
 			const { axis, value } = getContext();
 
 			state.product.selection[ axis ] = value;
+			state.product.quantity = bounded(
+				state.product.quantity,
+				state.maxQuantity
+			);
 		},
 		decrease() {
 			state.product.quantity = bounded(
@@ -159,6 +166,9 @@ const { state } = store( 'seocart/product', {
 				parseInt( event.target.value, 10 ),
 				state.maxQuantity
 			);
+
+			// A quantity bounded to the one held changes no state, and would leave the box as typed.
+			event.target.value = String( state.product.quantity );
 		},
 		add: withSyncEvent( function* ( event ) {
 			event.preventDefault();
@@ -190,8 +200,11 @@ const { state } = store( 'seocart/product', {
 			product.alert = said.alert;
 
 			if ( undefined !== said.max ) {
-				product.max = said.max;
-				product.quantity = bounded( product.quantity, said.max );
+				variant.max = said.max;
+				product.quantity = bounded(
+					product.quantity,
+					state.maxQuantity
+				);
 			}
 
 			if ( said.soldOut ) {

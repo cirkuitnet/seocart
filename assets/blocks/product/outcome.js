@@ -4,8 +4,8 @@
  * The store never refuses an add for its stock: it accepts a quantity past the units for sale and
  * flags the line. So after an accepted add the form reads the answer for the variant just added:
  * a line the cart could not price says it cannot be bought in the shopper's currency; a line with
- * fewer units for sale than the cart holds caps the quantity at those units for the rest of the
- * page; a line with none marks the variant sold out. Otherwise the add is confirmed by name. A
+ * fewer units for sale than the cart holds caps that variant's quantity at those units for the
+ * rest of the page; a line with none marks the variant sold out. Otherwise the add is confirmed by name. A
  * refused or lost add says why, in the alert region. The numbers are counts of units, never money,
  * and the form never lowers a line of the cart by itself.
  */
@@ -28,7 +28,7 @@ import { text, noticeText } from '@seocart/store';
  * @param {Object}                 variant The variant added.
  * @param {Object<string, string>} strings The store's strings.
  * @return {{status: string, alert: string, max: (number|undefined), soldOut: boolean}} The status
- *         region's sentence, the alert region's, the quantity's new most, and whether the variant
+ *         region's sentence, the alert region's, the variant's new most, and whether the variant
  *         is sold out now.
  */
 export function afterAdd( outcome, product, variant, strings ) {
