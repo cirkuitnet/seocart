@@ -613,11 +613,20 @@ place_an_order() {
 	printf 'Order %s placed: %s %s.\n' "$(answer order_number)" "$grand_total" "$currency"
 }
 
-# Prints what a guest reads about the order with its key: the same on every read.
+# Prints what a guest reads about the order with its key: the same on every read. Each line is
+# printed with the members the earlier release's read answered, so a member an upgrade adds to
+# the read is not read as a change.
 order_snapshot() {
 	status=$(as_guest GET "/seocart/store/v1/orders/$order_uuid" '' "X-SEOCart-Order-Key: $order_key")
 	expect_status "$status" 200 'reading the order'
-	answer uuid order_number status payment_status currency subtotal_minor tax_total_minor grand_total_minor paid_minor due_minor lines
+	answer uuid order_number status payment_status currency subtotal_minor tax_total_minor grand_total_minor paid_minor due_minor
+	# The PHP source is a literal: nothing in it is meant to expand in the shell.
+	# shellcheck disable=SC2016
+	php -r '
+		$lines = json_decode( (string) file_get_contents( $argv[1] ), true )["lines"] ?? array();
+		$kept  = array_flip( array_slice( $argv, 2 ) );
+		echo json_encode( array_map( static fn( array $line ): array => array_intersect_key( $line, $kept ), $lines ) ), PHP_EOL;
+	' "$work/answer.json" line_uuid title variant_label sku quantity unit_price_minor unit_amount_basis line_subtotal_minor line_discount_minor line_tax_minor line_total_minor
 }
 
 # --- The lifecycle --------------------------------------------------------------------------
