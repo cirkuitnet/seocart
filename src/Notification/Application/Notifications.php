@@ -11,7 +11,6 @@ declare( strict_types=1 );
 
 namespace SEOCart\Notification\Application;
 
-use SEOCart\Notification\Domain\MessageLimits;
 use SEOCart\Notification\Domain\MessageLog;
 use SEOCart\Notification\Domain\MessageSubject;
 use SEOCart\Platform\Database\RetryPolicy;
@@ -133,10 +132,9 @@ final class Notifications {
 			throw new \LogicException( 'A message is queued after the transaction that decided it has committed, never inside one: a rollback would leave a message for a fact that never happened.' );
 		}
 
-		$expiresAt = $occurredAt->add( new \DateInterval( 'PT' . MessageLimits::LIFETIME_HOURS . 'H' ) );
-		$uuid      = $this->ids->generate();
-		$id        = (int) $this->tx->transaction(
-			fn(): int => $this->log->record( $uuid, $definition->key, $sourceKey, $subject, $correlationId, $expiresAt ),
+		$uuid = $this->ids->generate();
+		$id   = (int) $this->tx->transaction(
+			fn(): int => $this->log->record( $uuid, $definition->key, $sourceKey, $subject, $correlationId, $occurredAt ),
 			RetryPolicy::deadlocks()
 		);
 

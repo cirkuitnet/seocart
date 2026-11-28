@@ -15,7 +15,13 @@ use SEOCart\Notification\Application\MessageCatalogue;
 use SEOCart\Notification\Application\Notifications;
 use SEOCart\Notification\Application\ReportCode;
 use SEOCart\Notification\Domain\MessageSubject;
+use SEOCart\Notification\Application\Mailer;
+use SEOCart\Notification\Application\MailOutcome;
 use SEOCart\Notification\Infrastructure\Jobs\RecoverMessages;
+use SEOCart\Notification\Infrastructure\Jobs\SendMessage;
+use SEOCart\Platform\Kernel\Container;
+use SEOCart\Tests\Support\Checkout\PlacementKernel;
+use SEOCart\Tests\Support\Notification\ScriptedMailer;
 use SEOCart\Notification\Infrastructure\MysqlMessageLog;
 use SEOCart\Notification\Infrastructure\NotificationTables;
 use SEOCart\Tests\Support\Notification\NotificationTestCase;
@@ -54,7 +60,8 @@ final class RecoverMessagesTest extends NotificationTestCase {
 		$this->db->execute( 'UPDATE %i SET created_at = UTC_TIMESTAMP(6) - INTERVAL 1 MINUTE WHERE id = %d', $table, $fresh );
 		$this->db->execute( "UPDATE %i SET status = 'sending', attempts = 1, claimed_at = UTC_TIMESTAMP(6) - INTERVAL 901 SECOND WHERE id = %d", $table, $lapsed );
 		$this->db->execute( 'UPDATE %i SET attempts = 2, claimed_at = UTC_TIMESTAMP(6) - INTERVAL 66 MINUTE WHERE id = %d', $table, $lost );
-		$this->db->execute( 'UPDATE %i SET claimed_at = UTC_TIMESTAMP(6) - INTERVAL 2 MINUTE WHERE id = %d', $table, $waiting );
+		// The waiting message was put off by a run of a process whose transport refused already: a run touched it a moment ago.
+		$this->kernelWithRefusedMailer()->get( SendMessage::class )->handle( array( 'id' => $waiting ) );
 
 		$this->assertSame( array( 'notification:' . $queued ), $this->waitingSends(), 'Only the queued message has a job before the sweep.' );
 
@@ -88,6 +95,21 @@ final class RecoverMessagesTest extends NotificationTestCase {
 	 */
 	public function test_the_sweep_runs_every_five_minutes_and_is_never_retried(): void {
 		$this->assertSame( array( 'notification.recover', 300, 1 ), array( RecoverMessages::name(), RecoverMessages::recurrence(), RecoverMessages::maxAttempts() ) );
+	}
+
+	/**
+	 * Builds a kernel whose mailer has had a send refused in this process, so its send job puts a message off.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @return Container The container.
+	 */
+	private function kernelWithRefusedMailer(): Container {
+		$mailer = new ScriptedMailer( MailOutcome::REFUSED );
+
+		$mailer->send( new \SEOCart\Notification\Application\Mail( array( 'probe@example.com' ), new \SEOCart\Notification\Domain\Message( 'Probe', '', 'Probe', array(), null, array(), new \SEOCart\Notification\Domain\Footer( 'Example Store', 'https://shop.example.com/' ) ), '<probe@shop.example.com>', 'en_US' ) );
+
+		return PlacementKernel::over( $this->db, $this->tokens, $this->identities, $this->wake, $this->reporter(), array( Mailer::class => static fn(): Mailer => $mailer ) );
 	}
 
 	/**

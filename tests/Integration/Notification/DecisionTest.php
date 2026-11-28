@@ -164,6 +164,7 @@ final class DecisionTest extends NotificationTestCase {
 		$this->assertSame( array_column( $before, 'id' ), array_column( $this->messageRows(), 'id' ), 'A second delivery writes no row.' );
 		$this->assertSame( $jobs, $this->waitingSends(), 'A second delivery queues no second job.' );
 		$this->assertCount( 2, $jobs );
+		$this->assertSame( array(), $this->logLines( ReportCode::DecisionFailed->value ), 'A second delivery is no failure: it finds the rows the first wrote.' );
 	}
 
 	/**

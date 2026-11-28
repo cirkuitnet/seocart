@@ -143,6 +143,7 @@ use SEOCart\Notification\Application\NotificationSettings;
 use SEOCart\Notification\Application\OrderSummaries;
 use SEOCart\Notification\Application\ReportCode as NotificationReport;
 use SEOCart\Notification\Domain\Footer;
+use SEOCart\Notification\Infrastructure\Doctor\MessagesCheck;
 use SEOCart\Notification\Infrastructure\Jobs\MessageRetention;
 use SEOCart\Notification\Infrastructure\Jobs\RecoverMessages;
 use SEOCart\Notification\Infrastructure\Jobs\SendMessage;
@@ -740,6 +741,7 @@ final class Modules {
 				$c->get( RateVersionCheck::class ),
 				$c->get( PromotionUsageCheck::class ),
 				$c->get( StaleLinksCheck::class ),
+				$c->get( MessagesCheck::class ),
 				$c->get( SecretsCheck::class ),
 				...$c->get( CatalogChecks::class )->checks()
 			)
@@ -2043,7 +2045,7 @@ final class Modules {
 	}
 
 	/**
-	 * The notification module: the settings of the store's mail, the record of messages, the service that queues a message, the listener that decides one, the mailer, and the composers with the order summary they share.
+	 * The notification module: the settings of the store's mail, the record of messages, the service that queues a message, the listener that decides one, the mailer, the composers with the order summary they share, the jobs that send, wake and sweep messages, and doctor's check.
 	 *
 	 * It adds no hook: the hook bridge puts the listener on its events' actions before its first
 	 * delivery in a process (EVENT_LISTENERS). Every report of the module becomes a log line at
@@ -2106,6 +2108,7 @@ final class Modules {
 		$container->bind( SendMessage::class, static fn( Container $c ): SendMessage => new SendMessage( $c->get( MysqlMessageLog::class ), MessageCatalogue::all(), static fn( string $composer ): Composer => $c->get( $composer ), $c->get( Mailer::class ), static fn(): string => (string) wp_parse_url( home_url(), PHP_URL_HOST ), $report ) );
 		$container->bind( RecoverMessages::class, static fn( Container $c ): RecoverMessages => new RecoverMessages( $c->get( MysqlMessageLog::class ), $c->get( JobQueue::class ), $report ) );
 		$container->bind( MessageRetention::class, static fn( Container $c ): MessageRetention => new MessageRetention( $c->get( MysqlMessageLog::class ) ) );
+		$container->bind( MessagesCheck::class, static fn( Container $c ): MessagesCheck => new MessagesCheck( $c->get( MysqlMessageLog::class ), self::paused( $c ) ) );
 	}
 
 	/**

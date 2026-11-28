@@ -33,13 +33,13 @@ defined( 'ABSPATH' ) || exit;
 final class MysqlMessageLog implements MessageLog {
 
 	/**
-	 * Records a message, or answers the row of the same source and key: one statement that loses on the `source_message` key and then sets the connection's last insert id to the existing row's.
+	 * Records a message, or answers the row of the same source and key: one statement that loses on the `source_message` key and then sets the connection's last insert id to the existing row's. Its expiry is the deciding fact's instant plus the lifetime of a message.
 	 *
 	 * @since 0.2.0
 	 *
 	 * @var string
 	 */
-	public const INSERT = 'INSERT INTO {notification_log} ( uuid, message_key, source_key, order_id, reference_id, correlation_id, created_at, expires_at ) VALUES ( %s, %s, %s, %d, NULLIF( %d, 0 ), NULLIF( %s, \'\' ), UTC_TIMESTAMP(6), %s ) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID( id )';
+	public const INSERT = 'INSERT INTO {notification_log} ( uuid, message_key, source_key, order_id, reference_id, correlation_id, created_at, expires_at ) VALUES ( %s, %s, %s, %d, NULLIF( %d, 0 ), NULLIF( %s, \'\' ), UTC_TIMESTAMP(6), %s + INTERVAL %d HOUR ) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID( id )';
 
 	/**
 	 * Claims the next attempt of a message: a waiting message, or one whose lease lapsed, with attempts left and not past its expiry.
@@ -233,10 +233,10 @@ final class MysqlMessageLog implements MessageLog {
 	 * @param string             $sourceKey     What decided it, such as `outbox:42`.
 	 * @param MessageSubject     $subject       The order it is about, and the record beside it.
 	 * @param string|null        $correlationId The deciding event's correlation id, or null.
-	 * @param \DateTimeImmutable $expiresAt     After when it is no longer sent.
+	 * @param \DateTimeImmutable $occurredAt    When the deciding fact happened.
 	 * @return int The row's id: the new one's, or the existing one's.
 	 */
-	public function record( string $uuid, string $messageKey, string $sourceKey, MessageSubject $subject, ?string $correlationId, \DateTimeImmutable $expiresAt ): int {
+	public function record( string $uuid, string $messageKey, string $sourceKey, MessageSubject $subject, ?string $correlationId, \DateTimeImmutable $occurredAt ): int {
 		$this->statements->execute(
 			self::INSERT,
 			$uuid,
@@ -245,7 +245,8 @@ final class MysqlMessageLog implements MessageLog {
 			$subject->orderId,
 			$subject->referenceId ?? 0,
 			$correlationId ?? '',
-			$expiresAt->setTimezone( new \DateTimeZone( 'UTC' ) )->format( self::TIME_FORMAT )
+			$occurredAt->setTimezone( new \DateTimeZone( 'UTC' ) )->format( self::TIME_FORMAT ),
+			MessageLimits::LIFETIME_HOURS
 		);
 
 		return $this->statements->lastInsertId();

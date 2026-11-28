@@ -34,8 +34,8 @@ interface MessageLog {
 	 * @param string             $sourceKey     What decided it, such as `outbox:42`.
 	 * @param MessageSubject     $subject       The order it is about, and the record beside it.
 	 * @param string|null        $correlationId The deciding event's correlation id, or null.
-	 * @param \DateTimeImmutable $expiresAt     After when it is no longer sent.
+	 * @param \DateTimeImmutable $occurredAt    When the deciding fact happened: the message is not sent after the lifetime of a message has passed since.
 	 * @return int The row's id: the new one's, or the existing one's.
 	 */
-	public function record( string $uuid, string $messageKey, string $sourceKey, MessageSubject $subject, ?string $correlationId, \DateTimeImmutable $expiresAt ): int;
+	public function record( string $uuid, string $messageKey, string $sourceKey, MessageSubject $subject, ?string $correlationId, \DateTimeImmutable $occurredAt ): int;
 }
