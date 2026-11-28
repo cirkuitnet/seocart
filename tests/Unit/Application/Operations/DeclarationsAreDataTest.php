@@ -37,7 +37,9 @@ use SEOCart\Tests\Fixtures\Operations\FixtureStockOperation;
  *   settings whose limits they state, the order limits whose verdicts and bases the session write
  *   lists, the details whose method key they bound and the payment gateway descriptor whose id length
  *   bounds the payment method, the next action whose types and bounds the placement states, the
- *   refund caps' settings with the payment error catalog their check names, the refund's
+ *   refund caps' settings with the payment error catalog their check names, the store's mail
+ *   settings with their error catalog and the catalogue of messages whose switches they are built
+ *   from, with the definition and the reader it states, the refund's
  *   declaration with the reasons it lists, the capture's and the void's
  *   with the void reasons, the payment states and the outcomes they list, the product listing's
  *   declaration with the catalog's error catalog, the post binding whose locale length it bounds,
@@ -124,6 +126,11 @@ final class DeclarationsAreDataTest extends TestCase {
 		'src/Payment/Domain/VoidReason.php',
 		'src/Payment/Domain/IntentStatus.php',
 		'src/Payment/Domain/ApplicationKind.php',
+		'src/Notification/Application/NotificationSettings.php',
+		'src/Notification/Application/NotificationError.php',
+		'src/Notification/Application/MessageCatalogue.php',
+		'src/Notification/Application/MessageDefinition.php',
+		'src/Notification/Domain/Audience.php',
 		'src/Pricing/Interfaces/TotalsFields.php',
 		'src/Pricing/Application/UnpricedLine.php',
 		'src/Pricing/Domain/PricingError.php',
