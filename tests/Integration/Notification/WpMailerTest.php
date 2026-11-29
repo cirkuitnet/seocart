@@ -33,8 +33,11 @@ use SEOCart\Tests\Support\DatabaseTestCase;
  *
  * - remove the depth check from WpMailer::send(): both refusals inside a transaction fail;
  * - remove the Safe Mode check: the direct send in Safe Mode calls wp_mail();
- * - remove the Timeout cap (`min( …, TIMEOUT_CAP_SECONDS )`): a mailer set to 300 sends at 300;
+ * - remove the Timeout cap: a mailer whose waits are 300 sends with a Timeout of 300;
+ * - remove the cap of the SMTP session's Timelimit: it sends with a Timelimit of 300;
+ * - cap a wait only when it is above the cap, as `min()` does: a wait of 0 or -1 sends as it is;
  * - do not put the timeout back in `finally`: the mailer's timeout after a send is 30;
+ * - do not put the Timelimit back: the SMTP session's Timelimit after a send is 30;
  * - leave the Message-ID out of `phpmailer_init`: the mail carries PHPMailer's own id.
  *
  * @since 0.2.0
@@ -146,30 +149,31 @@ final class WpMailerTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * Tests the timeout cap as the mailer reads it while it sends: 300 sends at 30, 10 stays 10, and either is put back afterwards.
+	 * Tests both of PHPMailer's waits, its Timeout and its SMTP session's Timelimit, as the mailer reads them while it sends: 300 sends at 30, 10 stays 10, 0 and -1 send at 30, and each is put back afterwards.
 	 *
 	 * @since 0.2.0
 	 */
-	public function test_the_timeout_is_capped_while_sending_and_put_back(): void {
+	public function test_both_waits_are_capped_while_sending_and_put_back(): void {
 		foreach ( array(
 			300 => 30,
 			10  => 10,
+			0   => 30,
+			-1  => 30,
 		) as $set => $expected ) {
 			$seen   = null;
 			$listen = static function () use ( &$seen ): void {
-				$seen = tests_retrieve_phpmailer_instance()->Timeout;
+				$seen = self::waits();
 			};
 
 			reset_phpmailer_instance();
-
-			tests_retrieve_phpmailer_instance()->Timeout = $set;
+			self::setWaits( $set );
 
 			add_action( 'wp_mail_succeeded', $listen );
 			$this->mailer()->send( self::mail( array( 'ada@example.com' ) ) );
 			remove_action( 'wp_mail_succeeded', $listen );
 
-			$this->assertSame( $expected, $seen, "A mailer set to {$set} sends at {$expected}." );
-			$this->assertSame( $set, tests_retrieve_phpmailer_instance()->Timeout, 'The timeout is put back.' );
+			$this->assertSame( array( $expected, $expected ), $seen, "A mailer whose waits are {$set} sends with {$expected}." );
+			$this->assertSame( array( $set, $set ), self::waits(), 'Both waits are put back.' );
 			$this->assertSame( '', tests_retrieve_phpmailer_instance()->MessageID, 'The Message-ID is put back.' );
 		}
 	}
@@ -185,7 +189,7 @@ final class WpMailerTest extends DatabaseTestCase {
 			throw new \RuntimeException( 'The transport hung up.' );
 		};
 
-		tests_retrieve_phpmailer_instance()->Timeout = 300;
+		self::setWaits( 300 );
 
 		add_action( 'wp_mail_succeeded', $throw );
 
@@ -198,7 +202,7 @@ final class WpMailerTest extends DatabaseTestCase {
 		$this->assertSame( MailOutcome::TRANSPORT_REFUSED, $outcome->code );
 		$this->assertStringContainsString( 'The transport hung up.', $outcome->detail );
 		$this->assertSame( $before, array( has_action( 'phpmailer_init' ), has_action( 'wp_mail_failed' ) ), 'Both hooks are removed.' );
-		$this->assertSame( 300, tests_retrieve_phpmailer_instance()->Timeout );
+		$this->assertSame( array( 300, 300 ), self::waits(), 'Both waits are put back.' );
 		$this->assertSame( '', tests_retrieve_phpmailer_instance()->MessageID );
 		$this->assertTrue( $mailer->hasRefused(), 'A refusal sets the process\'s flag.' );
 	}
@@ -298,6 +302,32 @@ final class WpMailerTest extends DatabaseTestCase {
 		$this->lastMailer = new WpMailer( $db ?? $this->db, static fn(): bool => $paused, new NotificationSettings( $this->store(), MessageCatalogue::all() ), static fn(): string => 'Example Store' );
 
 		return $this->lastMailer;
+	}
+
+	/**
+	 * Sets both of the mock mailer's waits, its Timeout and its SMTP session's Timelimit.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param int $seconds The wait, in seconds.
+	 */
+	private static function setWaits( int $seconds ): void {
+		require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
+
+		tests_retrieve_phpmailer_instance()->Timeout = $seconds;
+
+		tests_retrieve_phpmailer_instance()->getSMTPInstance()->Timelimit = $seconds;
+	}
+
+	/**
+	 * Reads both of the mock mailer's waits.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @return array{0: int, 1: int} Its Timeout and its SMTP session's Timelimit.
+	 */
+	private static function waits(): array {
+		return array( tests_retrieve_phpmailer_instance()->Timeout, tests_retrieve_phpmailer_instance()->getSMTPInstance()->Timelimit );
 	}
 
 	/**

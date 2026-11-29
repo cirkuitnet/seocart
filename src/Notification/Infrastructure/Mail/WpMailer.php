@@ -11,6 +11,8 @@ declare( strict_types=1 );
 
 namespace SEOCart\Notification\Infrastructure\Mail;
 
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\SMTP;
 use SEOCart\Notification\Application\Mail;
 use SEOCart\Notification\Application\Mailer;
 use SEOCart\Notification\Application\MailOutcome;
@@ -26,13 +28,23 @@ defined( 'ABSPATH' ) || exit;
  *
  * Owns one fact: how a mail reaches the transport. Before anything: a send while a transaction is
  * open is refused, whatever mode the transaction guards are in, and a send while Safe Mode is on
- * answers `paused` without calling wp_mail(). Every recipient must pass is_email(). The HTML body
- * is the message, with `Content-Type: text/html; charset=UTF-8`; for this one call, on
- * `phpmailer_init` at the last priority, PHPMailer is given the plain-text body as its AltBody,
- * the message's Message-ID, and a Timeout no higher than TIMEOUT_CAP_SECONDS, never raised; a
- * failure is read from `wp_mail_failed`. Both hooks are removed, and PHPMailer's Timeout,
- * Message-ID and AltBody put back, whatever happened, since WordPress keeps one PHPMailer for the
- * whole request and does not reset its Message-ID.
+ * answers `paused` without calling wp_mail(). Every recipient must pass is_email(). The HTML
+ * body is the message, with `Content-Type: text/html; charset=UTF-8`; for this one call,
+ * on `phpmailer_init`, PHPMailer is given the plain-text body as its AltBody, the message's
+ * Message-ID, and waits no longer than TIMEOUT_CAP_SECONDS, never raised; a failure is read from
+ * `wp_mail_failed`. Both hooks are removed, and everything they changed put back, whatever
+ * happened, since WordPress keeps one PHPMailer for the whole request and does not reset its
+ * Message-ID.
+ *
+ * PHPMailer waits in two places, each 300 seconds by default: its Timeout bounds the connection
+ * and each read, and the Timelimit of its SMTP session bounds the wait for each reply, so both are
+ * capped, on the SMTP session PHPMailer is about to connect through (the one a plugin set, or the
+ * one PHPMailer would create, created now). A wait of zero or less is capped as well, so no
+ * setting takes a send past the cap; PHPMailer itself doubles the reply wait at the end of a
+ * message's data. The callback is added at the last priority just before wp_mail() is called, so
+ * it runs after every other `phpmailer_init` callback, whatever its priority: what it caps is the
+ * mailer as every plugin left it. A plugin that answers `pre_wp_mail` itself, sending through its
+ * own service, never reaches PHPMailer, and its own timeout applies.
  *
  * `From` is written only when the store set an address, with its name or the site's title, and
  * `Reply-To` only when the store set one; otherwise WordPress's own sender and its `wp_mail_from`
@@ -49,7 +61,7 @@ defined( 'ABSPATH' ) || exit;
 final class WpMailer implements Mailer {
 
 	/**
-	 * The longest PHPMailer may wait on each step of an SMTP conversation, in seconds; its own default is 300.
+	 * The longest PHPMailer may wait on each step of an SMTP conversation, in seconds: to connect, for each read and for each reply. Its own default is 300 for each.
 	 *
 	 * @since 0.2.0
 	 *
@@ -155,9 +167,10 @@ final class WpMailer implements Mailer {
 		$text     = TextBody::render( $mail->message, $mail->locale );
 		$failure  = null;
 		$mailer   = null;
+		$smtp     = null;
 		$previous = array();
 
-		$initialise = static function ( $phpmailer ) use ( $text, $mail, &$mailer, &$previous ): void {
+		$initialise = static function ( $phpmailer ) use ( $text, $mail, &$mailer, &$smtp, &$previous ): void {
 			if ( ! is_object( $phpmailer ) ) {
 				return;
 			}
@@ -171,7 +184,17 @@ final class WpMailer implements Mailer {
 
 			$phpmailer->AltBody   = $text;
 			$phpmailer->MessageID = $mail->messageId;
-			$phpmailer->Timeout   = min( (int) $phpmailer->Timeout, self::TIMEOUT_CAP_SECONDS );
+			$phpmailer->Timeout   = self::capped( $phpmailer->Timeout );
+
+			if ( $phpmailer instanceof PHPMailer ) {
+				if ( ! class_exists( SMTP::class, false ) ) {
+					require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
+				}
+
+				$smtp                  = $phpmailer->getSMTPInstance();
+				$previous['Timelimit'] = $smtp->Timelimit;
+				$smtp->Timelimit       = self::capped( $smtp->Timelimit );
+			}
 		};
 		$failed     = static function ( $error ) use ( &$failure ): void {
 			$failure = $error instanceof \WP_Error ? $error->get_error_message() : 'wp_mail_failed';
@@ -193,6 +216,10 @@ final class WpMailer implements Mailer {
 				$mailer->Timeout   = $previous['Timeout'];
 				$mailer->MessageID = $previous['MessageID'];
 				$mailer->AltBody   = $previous['AltBody'];
+			}
+
+			if ( null !== $smtp ) {
+				$smtp->Timelimit = $previous['Timelimit'];
 			}
 		}
 
@@ -240,6 +267,20 @@ final class WpMailer implements Mailer {
 		}
 
 		return $headers;
+	}
+
+	/**
+	 * Returns a wait no longer than TIMEOUT_CAP_SECONDS: the wait itself when it is shorter, the cap when it is longer or not above zero.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param mixed $seconds The wait PHPMailer was given, in seconds.
+	 * @return int The wait it sends with.
+	 */
+	private static function capped( mixed $seconds ): int {
+		$seconds = (int) $seconds;
+
+		return 0 < $seconds ? min( $seconds, self::TIMEOUT_CAP_SECONDS ) : self::TIMEOUT_CAP_SECONDS;
 	}
 
 	/**
