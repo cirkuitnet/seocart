@@ -119,7 +119,7 @@ final class TotalsFields {
 	 * @return FieldSpec The field.
 	 */
 	public static function lineDisplay(): FieldSpec {
-		return self::integer( 'line_display_minor', 'The line before its discounts, on the basis display.tax_display names, in minor units: the lines\' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor.', static fn(): string => __( 'Line amount', 'seocart' ) );
+		return self::integer( 'line_display_minor', 'The line before its discounts, on the basis display.tax_display names, in minor units: the lines\' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor; an order placed before these figures were kept is shown without tax, each line at its net after its discounts, so its lines need not add up to display.subtotal_minor.', static fn(): string => __( 'Line amount', 'seocart' ) );
 	}
 
 	/**

@@ -5630,7 +5630,7 @@
                                         },
                                         "line_display_minor": {
                                             "type": "integer",
-                                            "description": "The line before its discounts, on the basis display.tax_display names, in minor units: the lines' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor."
+                                            "description": "The line before its discounts, on the basis display.tax_display names, in minor units: the lines' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor; an order placed before these figures were kept is shown without tax, each line at its net after its discounts, so its lines need not add up to display.subtotal_minor."
                                         },
                                         "net_minor": {
                                             "type": "integer",
@@ -7071,7 +7071,7 @@
                                         },
                                         "line_display_minor": {
                                             "type": "integer",
-                                            "description": "The line before its discounts, on the basis display.tax_display names, in minor units: the lines' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor."
+                                            "description": "The line before its discounts, on the basis display.tax_display names, in minor units: the lines' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor; an order placed before these figures were kept is shown without tax, each line at its net after its discounts, so its lines need not add up to display.subtotal_minor."
                                         },
                                         "net_minor": {
                                             "type": "integer",
@@ -10297,7 +10297,7 @@
                                 },
                                 "line_display_minor": {
                                     "type": "integer",
-                                    "description": "The line before its discounts, on the basis display.tax_display names, in minor units: the lines' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor."
+                                    "description": "The line before its discounts, on the basis display.tax_display names, in minor units: the lines' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor; an order placed before these figures were kept is shown without tax, each line at its net after its discounts, so its lines need not add up to display.subtotal_minor."
                                 }
                             },
                             "required": [
@@ -10738,7 +10738,7 @@
                                 },
                                 "line_display_minor": {
                                     "type": "integer",
-                                    "description": "The line before its discounts, on the basis display.tax_display names, in minor units: the lines' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor."
+                                    "description": "The line before its discounts, on the basis display.tax_display names, in minor units: the lines' figures add up to display.subtotal_minor, and their discounts are in display.discount_minor; an order placed before these figures were kept is shown without tax, each line at its net after its discounts, so its lines need not add up to display.subtotal_minor."
                                 }
                             },
                             "required": [
