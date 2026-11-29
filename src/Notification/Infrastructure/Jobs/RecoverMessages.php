@@ -34,6 +34,15 @@ defined( 'ABSPATH' ) || exit;
  * only wakes. It reports how many it woke, when any. A recurring job is never retried: the next
  * run is the retry.
  *
+ * A message whose runner was killed in the middle of its send is woken only with Action
+ * Scheduler's help. The killed runner leaves the send's job running under a claim nobody
+ * releases, and a running job holds the message's key, so the sweep's queueing is refused until
+ * Action Scheduler's own queue runner, which WP-Cron runs (`wp cron event run --due-now` under a
+ * system cron), marks that job failed once it has run past the library's failure period, five
+ * minutes by default. The same claim holds the other jobs the killed run had claimed until that
+ * runner frees them. `wp seocart jobs run` and the admin tick do neither: on a store where nothing
+ * runs WP-Cron's events, such a message stays `sending`, and doctor reports it.
+ *
  * @since 0.2.0
  */
 final class RecoverMessages implements JobHandler {

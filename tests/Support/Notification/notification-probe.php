@@ -1,9 +1,10 @@
 <?php
 /**
- * Queues a message, runs one attempt of its send, or turns Safe Mode on, in a process of its own, through the kernel's wiring, and reports how it ended
+ * Queues a message, runs one attempt of its send or the plugin's due jobs, or turns Safe Mode on, in a process of its own, through the kernel's wiring, and reports how it ended
  *
  * Usage: php tests/Support/Notification/notification-probe.php <result-file> queue <request>
  *        php tests/Support/Notification/notification-probe.php <result-file> send <request>
+ *        php tests/Support/Notification/notification-probe.php <result-file> run <request>
  *        php tests/Support/Notification/notification-probe.php <result-file> safe-mode <request>
  *
  * The notification concurrency and crash tests start this script through
@@ -25,6 +26,10 @@
  *   closed, after the mail's headers were written to the request's `capture` file. The report
  *   names what handle() returned (`returned`) and the headers of every mail the mock recorded
  *   (`mails`).
+ * - `run`: the plugin's due jobs run through JobRunner::runDue(), as `wp seocart jobs run` runs
+ *   them, so a send runs as a job of Action Scheduler's, under the runner's claim. The request's
+ *   `die` and `capture` act as for `send`, and a runner killed so leaves its job running. The
+ *   report names how many jobs ran (`ran`) and the headers of every mail the mock recorded.
  * - `safe-mode`: Safe Mode is turned on by hand, through SafeMode::enter(), as `wp seocart
  *   safe-mode on` does; the request is unused. The report says whether it is on (`on`).
  *
@@ -43,14 +48,15 @@ use SEOCart\Notification\Domain\MessageSubject;
 use SEOCart\Notification\Infrastructure\Jobs\SendMessage;
 use SEOCart\Platform\Database\Database;
 use SEOCart\Platform\Database\TransactionManager;
+use SEOCart\Platform\Jobs\JobRunner;
 use SEOCart\Platform\Kernel\SafeMode;
 use SEOCart\Platform\Kernel\SafeModeStatus;
 use SEOCart\Tests\Support\KernelContainer;
 
 // phpcs:disable WordPress.WP.AlternativeFunctions -- The probe writes its report, and a mail's headers, to the files its parent reads.
 
-if ( 'cli' !== PHP_SAPI || ! isset( $argv[1], $argv[2], $argv[3] ) || ! in_array( $argv[2], array( 'queue', 'send', 'safe-mode' ), true ) ) {
-	fwrite( STDERR, 'Usage: php tests/Support/Notification/notification-probe.php <result-file> <queue|send|safe-mode> <request>' . PHP_EOL );
+if ( 'cli' !== PHP_SAPI || ! isset( $argv[1], $argv[2], $argv[3] ) || ! in_array( $argv[2], array( 'queue', 'send', 'run', 'safe-mode' ), true ) ) {
+	fwrite( STDERR, 'Usage: php tests/Support/Notification/notification-probe.php <result-file> <queue|send|run|safe-mode> <request>' . PHP_EOL );
 
 	exit( 2 );
 }
@@ -122,6 +128,14 @@ try {
 				new DateTimeImmutable( (string) ( $seocart_probe_request['occurred_at'] ?? '' ), new DateTimeZone( 'UTC' ) ),
 				null
 			),
+		);
+	} elseif ( 'run' === $argv[2] ) {
+		reset_phpmailer_instance();
+		remove_all_actions( JobRunner::HOOK );
+
+		$seocart_probe_outcome = array(
+			'ran'   => $seocart_probe_kernel->get( JobRunner::class )->runDue( 30, 'probe' )['ran'],
+			'mails' => array_map( static fn( $mail ): string => (string) $mail['header'], tests_retrieve_phpmailer_instance()->mock_sent ),
 		);
 	} elseif ( 'safe-mode' === $argv[2] ) {
 		$seocart_probe_kernel->get( SafeMode::class )->enter( SafeModeStatus::Manual );

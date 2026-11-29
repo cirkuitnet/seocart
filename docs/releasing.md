@@ -77,6 +77,13 @@ WP-Cron event that is due is still due after it. `wp cron event run --due-now` r
 events, among them the queue runner of Action Scheduler, which runs the actions of every plugin
 on the site, WooCommerce's included. A crontab with only the second line leaves those waiting.
 
+The first line is also what frees the jobs of a runner that was killed. Its job stays
+`in-progress` in Action Scheduler, under a claim nobody releases, and the claim holds the other
+jobs that run had taken; only Action Scheduler's own queue runner marks the job failed and frees
+the rest, once it has run past the library's failure period of five minutes. Until then a store
+email that runner was sending is not sent again: it stays `sending`, and `wp seocart doctor`
+reports it. `wp seocart jobs run` and the admin tick do not free them.
+
 ## Build the package
 
 The release workflow runs these steps on a clean checkout of the tag. You can run the same

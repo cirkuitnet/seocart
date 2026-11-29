@@ -32,7 +32,9 @@ defined( 'ABSPATH' ) || exit;
  *   run put it off or the transport refused it, the longest wait after that: the runner's paused
  *   delay, or the retry delay of its attempts when that is longer;
  * - a message being sent whose lease lapsed: the process that claimed it died, and the recovery
- *   sweep has not woken it yet.
+ *   sweep has not woken it yet. Its job stays running in Action Scheduler, holding the message's
+ *   key, until Action Scheduler's own queue runner, which WP-Cron runs, marks it failed; the
+ *   finding says so, since `wp seocart jobs run` and the admin tick never do.
  *
  * While Safe Mode is on, the store sends nothing, so the messages waiting are counted in a note:
  * they are sent when Safe Mode ends, unless they expire first. The waiting messages are read a page
@@ -140,7 +142,7 @@ final class MessagesCheck implements Check {
 		}
 
 		if ( 0 < $lapsed['n'] ) {
-			$problems[] = sprintf( '%d %s being sent past the lease; the oldest was claimed %d seconds ago.', $lapsed['n'], 1 === $lapsed['n'] ? 'message is' : 'messages are', (int) $lapsed['oldest'] );
+			$problems[] = sprintf( '%d %s being sent past the lease; the oldest was claimed %d seconds ago. A send whose runner died is queued again only once Action Scheduler\'s queue runner, run by WP-Cron or `wp cron event run --due-now`, has marked its job failed.', $lapsed['n'], 1 === $lapsed['n'] ? 'message is' : 'messages are', (int) $lapsed['oldest'] );
 		}
 
 		if ( ( $this->paused )() ) {
@@ -153,7 +155,7 @@ final class MessagesCheck implements Check {
 		$overdue = $this->overdue();
 
 		if ( 0 < $overdue['n'] ) {
-			$problems[] = sprintf( '%d waiting %s more than %d seconds past due; the oldest by %d seconds. No runner is taking the store\'s jobs.', $overdue['n'], 1 === $overdue['n'] ? 'message is' : 'messages are', self::OVERDUE_SECONDS, $overdue['oldest'] );
+			$problems[] = sprintf( '%d waiting %s more than %d seconds past due; the oldest by %d seconds. No runner is taking the store\'s jobs, or a runner that died still holds them until Action Scheduler\'s queue runner frees them.', $overdue['n'], 1 === $overdue['n'] ? 'message is' : 'messages are', self::OVERDUE_SECONDS, $overdue['oldest'] );
 		}
 
 		if ( array() === $problems ) {

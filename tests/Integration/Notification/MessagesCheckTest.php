@@ -51,8 +51,8 @@ final class MessagesCheckTest extends NotificationTestCase {
 	public function test_each_state_a_person_must_see_fails_the_check(): void {
 		$cases = array(
 			'failed'  => array( 'failed', 'error_code = \'transport_refused\', attempts = 5, created_at = UTC_TIMESTAMP(6) - INTERVAL 2 DAY', '/^1 message decided in the last 7 days ended failed; the oldest was decided \d+ seconds ago\.$/' ),
-			'overdue' => array( 'queued', 'created_at = UTC_TIMESTAMP(6) - INTERVAL 20 MINUTE', '/^1 waiting message is more than 900 seconds past due; the oldest by \d+ seconds\. No runner is taking the store\'s jobs\.$/' ),
-			'lapsed'  => array( 'sending', 'attempts = 1, created_at = UTC_TIMESTAMP(6) - INTERVAL 30 MINUTE, claimed_at = UTC_TIMESTAMP(6) - INTERVAL 16 MINUTE', '/^1 message is being sent past the lease; the oldest was claimed \d+ seconds ago\.$/' ),
+			'overdue' => array( 'queued', 'created_at = UTC_TIMESTAMP(6) - INTERVAL 20 MINUTE', '/^1 waiting message is more than 900 seconds past due; the oldest by \d+ seconds\. No runner is taking the store\'s jobs, or a runner that died still holds them until Action Scheduler\'s queue runner frees them\.$/' ),
+			'lapsed'  => array( 'sending', 'attempts = 1, created_at = UTC_TIMESTAMP(6) - INTERVAL 30 MINUTE, claimed_at = UTC_TIMESTAMP(6) - INTERVAL 16 MINUTE', '/^1 message is being sent past the lease; the oldest was claimed \d+ seconds ago\. A send whose runner died is queued again only once Action Scheduler\'s queue runner, run by WP-Cron or `wp cron event run --due-now`, has marked its job failed\.$/' ),
 		);
 
 		foreach ( $cases as $name => $case ) {
