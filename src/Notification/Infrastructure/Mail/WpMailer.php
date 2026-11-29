@@ -189,7 +189,7 @@ final class WpMailer implements Mailer {
 
 			if ( $phpmailer instanceof PHPMailer ) {
 				if ( ! class_exists( SMTP::class, false ) ) {
-					require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
+					require_once ABSPATH . 'wp-includes/PHPMailer/SMTP.php';
 				}
 
 				$smtp                  = $phpmailer->getSMTPInstance();

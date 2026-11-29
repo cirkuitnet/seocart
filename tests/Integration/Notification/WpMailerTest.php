@@ -312,7 +312,7 @@ final class WpMailerTest extends DatabaseTestCase {
 	 * @param int $seconds The wait, in seconds.
 	 */
 	private static function setWaits( int $seconds ): void {
-		require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
+		require_once ABSPATH . 'wp-includes/PHPMailer/SMTP.php';
 
 		tests_retrieve_phpmailer_instance()->Timeout = $seconds;
 

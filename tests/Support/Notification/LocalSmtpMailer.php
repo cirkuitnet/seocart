@@ -12,10 +12,10 @@ declare( strict_types=1 );
 namespace SEOCart\Tests\Support\Notification;
 
 // WordPress's own PHPMailer, loaded as wp_mail() loads it: the test suite's mock leaves the SMTP session out.
-require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
-require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
-require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
-require_once ABSPATH . WPINC . '/class-wp-phpmailer.php';
+require_once ABSPATH . 'wp-includes/PHPMailer/PHPMailer.php';
+require_once ABSPATH . 'wp-includes/PHPMailer/SMTP.php';
+require_once ABSPATH . 'wp-includes/PHPMailer/Exception.php';
+require_once ABSPATH . 'wp-includes/class-wp-phpmailer.php';
 
 // phpcs:disable WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- The methods override PHPMailer's own, which name them in camelCase.
 
