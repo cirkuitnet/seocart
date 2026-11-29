@@ -22,10 +22,14 @@ use SEOCart\Tests\Support\Notification\NotificationTestCase;
 // phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- The figure is printed for the report.
 
 /**
- * Two thousand messages queued over ten placed orders, both messages of each, run by the plugin's runner through the library's queue, with WordPress's mock mailer: the messages completed a minute and the failed ratio, printed.
+ * Two thousand messages queued over ten placed orders, both messages of each, run by the plugin's runner through the library's queue with WordPress's mock mailer: the messages completed a minute and the failed ratio, printed.
  *
- * A trend, not a gate: it asserts only that every message ended. It runs only when SEOCART_SOAK
- * is 1, in the `soak` group: `SEOCART_SOAK=1 composer test:soak`.
+ * The mock mailer accepts every mail, so the run measures the job queue, the database and the
+ * writing of each message, not delivery. A message's outcome is its row's: every message must end,
+ * none left waiting or being sent; one that failed is counted once, from its row, and the jobs the
+ * queue counted failed are printed beside it, since a message that fails also fails its job. The
+ * rate is a trend; the failed ratio fails the test above FAILED_RATIO_LIMIT. It runs only when
+ * SEOCART_SOAK is 1, in the `soak` group: `SEOCART_SOAK=1 composer test:soak`.
  *
  * @since 0.2.0
  *
@@ -61,6 +65,15 @@ final class NotificationSoakTest extends NotificationTestCase {
 	private const BUDGET_SECONDS = 900;
 
 	/**
+	 * The most messages that may end failed, in percent of those queued.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @var float
+	 */
+	private const FAILED_RATIO_LIMIT = 0.5;
+
+	/**
 	 * Skips the test unless the soak is switched on.
 	 *
 	 * @since 0.2.0
@@ -74,11 +87,11 @@ final class NotificationSoakTest extends NotificationTestCase {
 	}
 
 	/**
-	 * Tests that two thousand queued messages are sent by the runner, and prints how fast.
+	 * Tests that two thousand queued messages all end, few enough of them failed, and prints how fast.
 	 *
 	 * @since 0.2.0
 	 */
-	public function test_two_thousand_messages_are_sent_and_the_rate_printed(): void {
+	public function test_two_thousand_messages_end_and_the_rate_is_printed(): void {
 		$orders = array();
 
 		for ( $n = 0; $n < self::ORDERS; $n++ ) {
@@ -110,11 +123,31 @@ final class NotificationSoakTest extends NotificationTestCase {
 		$seconds = ( hrtime( true ) - $started ) / 1e9;
 		$states  = array_count_values( array_column( $this->messageRows(), 'status' ) );
 		$sent    = (int) ( $states['sent'] ?? 0 );
-		$failed  = (int) ( $states['failed'] ?? 0 ) + $this->kernel->get( JobQueue::class )->report()->failed;
+		$failed  = (int) ( $states['failed'] ?? 0 );
+		$active  = (int) ( $states['queued'] ?? 0 ) + (int) ( $states['sending'] ?? 0 );
+		$ratio   = $failed / self::MESSAGES * 100;
 
-		fwrite( STDOUT, sprintf( "\nThe soak on %s: %d messages over %d orders, %d sent, %d failed, in %.1f s: %.0f completed a minute, failed ratio %.2f %%.\n", $this->db->server()->label(), self::MESSAGES, self::ORDERS, $sent, $failed, $seconds, $sent / max( $seconds, 0.001 ) * 60, $failed / self::MESSAGES * 100 ) );
+		fwrite(
+			STDOUT,
+			sprintf(
+				"\nThe soak on %s with WordPress's mock mailer (the queue, the database and the writing of each message, not delivery): %d messages over %d orders, %d sent, %d failed, %d still waiting or being sent; %d failed jobs; in %.1f s: %.0f completed a minute, failed ratio %.2f %% (limit %.2f %%).\n",
+				$this->db->server()->label(),
+				self::MESSAGES,
+				self::ORDERS,
+				$sent,
+				$failed,
+				$active,
+				$this->kernel->get( JobQueue::class )->report()->failed,
+				$seconds,
+				( self::MESSAGES - $active ) / max( $seconds, 0.001 ) * 60,
+				$ratio,
+				self::FAILED_RATIO_LIMIT
+			)
+		);
 
-		$this->assertSame( self::MESSAGES, $sent + $failed, 'Every message ended.' );
-		$this->assertCount( $sent, tests_retrieve_phpmailer_instance()->mock_sent );
+		$this->assertSame( self::MESSAGES, array_sum( $states ), 'Every message has its row.' );
+		$this->assertSame( 0, $active, 'Every message ended: none is left waiting or being sent.' );
+		$this->assertLessThanOrEqual( self::FAILED_RATIO_LIMIT, $ratio, 'More messages failed than the limit allows.' );
+		$this->assertCount( $sent, tests_retrieve_phpmailer_instance()->mock_sent, 'Each message sent is one mail.' );
 	}
 }
