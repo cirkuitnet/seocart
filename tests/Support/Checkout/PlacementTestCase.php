@@ -26,6 +26,7 @@ use SEOCart\Customer\Infrastructure\Migrations\CreateCustomers;
 use SEOCart\Inventory\Application\InventorySettings;
 use SEOCart\Inventory\Infrastructure\InventoryTables;
 use SEOCart\Inventory\Infrastructure\Migrations\CreateStockTablesMigration;
+use SEOCart\Notification\Infrastructure\Migrations\CreateNotificationLog;
 use SEOCart\Order\Infrastructure\Migrations\CreateOrderTables;
 use SEOCart\Order\Infrastructure\OrderTables;
 use SEOCart\Payment\Infrastructure\Gateway\StubGateway;
@@ -162,6 +163,7 @@ abstract class PlacementTestCase extends CheckoutTestCase {
 		( new CreateWebhookReceipts() )->up( $operations );
 		( new CreateRateTables() )->up( $operations );
 		( new CreateCustomers() )->up( $operations );
+		( new CreateNotificationLog() )->up( $operations );
 
 		$this->posts     = array();
 		$this->wake      = new RecordingWake();

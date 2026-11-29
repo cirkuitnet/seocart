@@ -131,6 +131,24 @@ use SEOCart\Inventory\Infrastructure\Jobs\SweepHolds;
 use SEOCart\Inventory\Infrastructure\MysqlLocationRepository;
 use SEOCart\Inventory\Infrastructure\MysqlStockRepository;
 use SEOCart\Inventory\Infrastructure\MysqlTransferRepository;
+use SEOCart\Notification\Application\Composer;
+use SEOCart\Notification\Application\Composers\OrderReceived;
+use SEOCart\Notification\Application\Composers\StaffNewOrder;
+use SEOCart\Notification\Application\Mailer;
+use SEOCart\Notification\Application\MessageCatalogue;
+use SEOCart\Notification\Application\MessageDecider;
+use SEOCart\Notification\Application\NotificationError;
+use SEOCart\Notification\Application\Notifications;
+use SEOCart\Notification\Application\NotificationSettings;
+use SEOCart\Notification\Application\OrderSummaries;
+use SEOCart\Notification\Application\ReportCode as NotificationReport;
+use SEOCart\Notification\Domain\Footer;
+use SEOCart\Notification\Infrastructure\Doctor\MessagesCheck;
+use SEOCart\Notification\Infrastructure\Jobs\MessageRetention;
+use SEOCart\Notification\Infrastructure\Jobs\RecoverMessages;
+use SEOCart\Notification\Infrastructure\Jobs\SendMessage;
+use SEOCart\Notification\Infrastructure\Mail\WpMailer;
+use SEOCart\Notification\Infrastructure\MysqlMessageLog;
 use SEOCart\Order\Application\ActorCustomers;
 use SEOCart\Order\Application\OrderAccessPolicy;
 use SEOCart\Order\Application\OrderError;
@@ -159,6 +177,8 @@ use SEOCart\Payment\Application\GatewayConfiguration;
 use SEOCart\Payment\Application\GatewayContext;
 use SEOCart\Payment\Application\Gateways;
 use SEOCart\Payment\Application\GatewayStatuses;
+use SEOCart\Payment\Application\MethodPresentation;
+use SEOCart\Payment\Application\PaymentMethodPresentations;
 use SEOCart\Payment\Application\GatewaySwitches;
 use SEOCart\Payment\Application\PaymentError;
 use SEOCart\Payment\Application\PaymentService;
@@ -366,6 +386,7 @@ final class Modules {
 		DatabaseError::class,
 		InventoryError::class,
 		KernelError::class,
+		NotificationError::class,
 		OrderError::class,
 		PaymentError::class,
 		PricingError::class,
@@ -421,7 +442,9 @@ final class Modules {
 	 * it, so no listener slows a shopper's checkout. The stock summary projector hears every stock
 	 * movement that changes what is for sale, a checkout's hold and the hold given back included, and
 	 * every product save. The price projector hears every product save and every new exchange-rate
-	 * version; the search document projector every product save.
+	 * version; the search document projector every product save. The message decider hears every
+	 * event a message of the notification catalogue is decided by, so a message exists only for a
+	 * change that committed.
 	 *
 	 * @since 0.2.0
 	 *
@@ -443,6 +466,9 @@ final class Modules {
 		),
 		SearchDocumentProjector::class => array(
 			ProductSaved::class,
+		),
+		MessageDecider::class          => array(
+			OrderPlaced::class,
 		),
 	);
 
@@ -549,6 +575,7 @@ final class Modules {
 		self::customerRegister( $container );
 		self::paymentRegister( $container );
 		self::promotionRegister( $container );
+		self::notificationRegister( $container );
 		self::kernelRegister( $container );
 	}
 
@@ -714,6 +741,7 @@ final class Modules {
 				$c->get( RateVersionCheck::class ),
 				$c->get( PromotionUsageCheck::class ),
 				$c->get( StaleLinksCheck::class ),
+				$c->get( MessagesCheck::class ),
 				$c->get( SecretsCheck::class ),
 				...$c->get( CatalogChecks::class )->checks()
 			)
@@ -2014,6 +2042,73 @@ final class Modules {
 		$container->bind( PromotionEvaluator::class, static fn(): PromotionEvaluator => new Evaluator() );
 		$container->bind( PromotionUsage::class, static fn( Container $c ): PromotionUsage => new PromotionUsage( $c->get( PromotionRepository::class ), $c->get( TransactionManager::class ) ) );
 		$container->bind( PromotionUsageCheck::class, static fn( Container $c ): PromotionUsageCheck => new PromotionUsageCheck( $c->get( MysqlPromotionRepository::class ) ) );
+	}
+
+	/**
+	 * The notification module: the settings of the store's mail, the record of messages, the service that queues a message, the listener that decides one, the mailer, the composers with the order summary they share, the jobs that send, wake and sweep messages, and doctor's check.
+	 *
+	 * It adds no hook: the hook bridge puts the listener on its events' actions before its first
+	 * delivery in a process (EVENT_LISTENERS). Every report of the module becomes a log line at
+	 * its code's level, with the code's sentence; one the logger cannot take goes to the reporter,
+	 * which accounts for it. The store's name is the site's title, as WordPress stores it, and its
+	 * address the site's home page, each read when a mail is written. How an order is paid is its
+	 * first intent's gateway, as shoppers are shown it: none for an order with nothing due, or for a
+	 * gateway no longer registered.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param Container $container The container.
+	 */
+	private static function notificationRegister( Container $container ): void {
+		$report = static function ( NotificationReport $code, array $context ) use ( $container ): void {
+			try {
+				$container->get( Logger::class )->log( $code->level(), $code->value, $code->message(), $context );
+			} catch ( \Throwable $unwritten ) {
+				unset( $unwritten );
+				$container->get( Reporter::class )->error( $code->value, $context );
+			}
+		};
+
+		$siteTitle = static fn(): string => wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES );
+		$footer    = static fn(): Footer => new Footer( $siteTitle(), home_url( '/' ) );
+
+		$container->bind( NotificationSettings::class, static fn( Container $c ): NotificationSettings => new NotificationSettings( $c->get( SettingsStore::class ), MessageCatalogue::all() ) );
+		$container->bind( MysqlMessageLog::class, static fn( Container $c ): MysqlMessageLog => new MysqlMessageLog( $c->get( Database::class ) ) );
+		$container->bind( Notifications::class, static fn( Container $c ): Notifications => new Notifications( $c->get( TransactionManager::class ), $c->get( MysqlMessageLog::class ), $c->get( JobQueue::class ), $c->get( IdGenerator::class ), $report ) );
+		$container->bind( MessageDecider::class, static fn( Container $c ): MessageDecider => new MessageDecider( MessageCatalogue::all(), $c->get( NotificationSettings::class ), $c->get( Notifications::class ), $report ) );
+		// The mailer answers paused while Safe Mode is on, read afresh at each send, so a run under way when it begins sends nothing after it.
+		$container->bind( WpMailer::class, static fn( Container $c ): WpMailer => new WpMailer( $c->get( TransactionManager::class ), static fn(): bool => $c->get( SafeMode::class )->isActiveNow(), $c->get( NotificationSettings::class ), $siteTitle ) );
+		$container->bind( Mailer::class, static fn( Container $c ): Mailer => $c->get( WpMailer::class ) );
+		$container->bind(
+			OrderSummaries::class,
+			static fn( Container $c ): OrderSummaries => new OrderSummaries(
+				$c->get( Orders::class ),
+				$c->get( OrderRepository::class ),
+				$c->get( LocationDirectory::class ),
+				static function ( int $orderId ) use ( $c ): ?MethodPresentation {
+					$gateway = $c->get( PaymentRepository::class )->gatewayOf( $orderId );
+
+					if ( null === $gateway ) {
+						return null;
+					}
+
+					try {
+						return ( new PaymentMethodPresentations( $c->get( Gateways::class ) ) )->of( $gateway );
+					} catch ( CodedException $retired ) {
+						unset( $retired );
+
+						return null;
+					}
+				}
+			)
+		);
+		$container->bind( OrderReceived::class, static fn( Container $c ): OrderReceived => new OrderReceived( $c->get( OrderSummaries::class ), $footer ) );
+		$container->bind( StaffNewOrder::class, static fn( Container $c ): StaffNewOrder => new StaffNewOrder( $c->get( OrderSummaries::class ), $c->get( NotificationSettings::class ), static fn(): string => (string) get_option( 'admin_email' ), $footer ) );
+		// A message's composer is its catalogue entry's class, resolved here when its first message is sent; the Message-ID's host is the site's.
+		$container->bind( SendMessage::class, static fn( Container $c ): SendMessage => new SendMessage( $c->get( MysqlMessageLog::class ), MessageCatalogue::all(), static fn( string $composer ): Composer => $c->get( $composer ), $c->get( Mailer::class ), static fn(): string => (string) wp_parse_url( home_url(), PHP_URL_HOST ), $report ) );
+		$container->bind( RecoverMessages::class, static fn( Container $c ): RecoverMessages => new RecoverMessages( $c->get( MysqlMessageLog::class ), $c->get( JobQueue::class ), $report ) );
+		$container->bind( MessageRetention::class, static fn( Container $c ): MessageRetention => new MessageRetention( $c->get( MysqlMessageLog::class ) ) );
+		$container->bind( MessagesCheck::class, static fn( Container $c ): MessagesCheck => new MessagesCheck( $c->get( MysqlMessageLog::class ), self::paused( $c ) ) );
 	}
 
 	/**

@@ -17,6 +17,9 @@ use SEOCart\Checkout\Infrastructure\Jobs\IdempotencyKeyRetention;
 use SEOCart\Checkout\Infrastructure\Jobs\ReconcileStalePlacements;
 use SEOCart\Inventory\Infrastructure\Jobs\MoveLocationStock;
 use SEOCart\Inventory\Infrastructure\Jobs\SweepHolds;
+use SEOCart\Notification\Infrastructure\Jobs\MessageRetention;
+use SEOCart\Notification\Infrastructure\Jobs\RecoverMessages;
+use SEOCart\Notification\Infrastructure\Jobs\SendMessage;
 use SEOCart\Payment\Infrastructure\Jobs\WebhookReceiptRetention;
 use SEOCart\Platform\Jobs\Handlers\JobHistoryCleanup;
 use SEOCart\Platform\Jobs\Handlers\MigrationAttempt;
@@ -69,6 +72,9 @@ final class JobHandlers {
 		ReconcileStalePlacements::class,
 		WebhookReceiptRetention::class,
 		RepriceProjections::class,
+		SendMessage::class,
+		RecoverMessages::class,
+		MessageRetention::class,
 	);
 
 	/**

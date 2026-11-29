@@ -64,6 +64,7 @@ use SEOCart\Pricing\Infrastructure\MysqlExchangeRates;
 use SEOCart\Pricing\Infrastructure\MysqlPresentmentCurrencies;
 use SEOCart\Pricing\Infrastructure\PricingCurrencyTerms;
 use SEOCart\Customer\Infrastructure\Doctor\StaleLinksCheck;
+use SEOCart\Notification\Infrastructure\Doctor\MessagesCheck;
 use SEOCart\Promotion\Infrastructure\Doctor\PromotionUsageCheck;
 use SEOCart\Promotion\Infrastructure\MysqlPromotionRepository;
 use SEOCart\Support\Currency;
@@ -189,6 +190,7 @@ final class SeedVerifier {
 			),
 			new PromotionUsageCheck( new MysqlPromotionRepository( $db ) ),
 			KernelContainer::build( $db, $report )->get( StaleLinksCheck::class ),
+			KernelContainer::build( $db, $report )->get( MessagesCheck::class ),
 			new SecretsCheck( self::secretsStatus( $db ) ),
 			...( new CatalogChecks( $products, $stock, $groups, $settler, new SystemClock(), $db, static fn(): Currency => Currency::of( $baseCurrency ), array( new LockService( $db, LockMode::GetLock ), 'withLock' ), new MysqlStockSummaryProjection( $db ), new MysqlPriceProjections( $db ), self::currencyTerms( $db, $report, $baseCurrency ), new MysqlCatalogSearch( $db ), new MysqlCatalogSearch( $db ) ) )->checks()
 		);

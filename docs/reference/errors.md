@@ -418,6 +418,12 @@ An internal error carries a generic message and empty details: it is a code mark
 - Message: The database ended the operation to resolve a conflict with another request (error {errno}, SQLSTATE {sqlstate}). Try again.
 - Values: `errno`, `sqlstate`
 
+## `notification.invalid_address`
+
+- HTTP status: 422
+- Message: The notification settings take valid email addresses only, at most ten staff addresses, and no line break or control character in any value. Nothing was changed.
+- Values: none
+
 ## `order.not_found`
 
 - HTTP status: 404

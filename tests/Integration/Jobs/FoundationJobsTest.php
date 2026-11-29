@@ -15,6 +15,8 @@ use SEOCart\Cart\Infrastructure\Jobs\SweepExpiredCarts;
 use SEOCart\Checkout\Infrastructure\Jobs\IdempotencyKeyRetention;
 use SEOCart\Checkout\Infrastructure\Jobs\ReconcileStalePlacements;
 use SEOCart\Inventory\Infrastructure\Jobs\SweepHolds;
+use SEOCart\Notification\Infrastructure\Jobs\MessageRetention;
+use SEOCart\Notification\Infrastructure\Jobs\RecoverMessages;
 use SEOCart\Payment\Infrastructure\Jobs\WebhookReceiptRetention;
 use SEOCart\Platform\Database\LockMode;
 use SEOCart\Platform\Database\LockService;
@@ -94,7 +96,7 @@ final class FoundationJobsTest extends JobsTestCase {
 	public function test_the_production_recurring_jobs_are_scheduled_at_their_intervals(): void {
 		$this->wirePlatform();
 
-		$this->assertSame( array( OutboxCatchUp::name(), OutboxRetention::name(), JobHistoryCleanup::name(), LogRetentionJob::name(), SweepHolds::name(), SweepRateCounters::name(), SweepExpiredCarts::name(), IdempotencyKeyRetention::name(), ReconcileStalePlacements::name(), WebhookReceiptRetention::name() ), $this->queue->ensureRecurring() );
+		$this->assertSame( array( OutboxCatchUp::name(), OutboxRetention::name(), JobHistoryCleanup::name(), LogRetentionJob::name(), SweepHolds::name(), SweepRateCounters::name(), SweepExpiredCarts::name(), IdempotencyKeyRetention::name(), ReconcileStalePlacements::name(), WebhookReceiptRetention::name(), RecoverMessages::name(), MessageRetention::name() ), $this->queue->ensureRecurring() );
 		$this->assertSame(
 			array(
 				'[{"h":"outbox.catch_up","r":300}]',
@@ -107,6 +109,8 @@ final class FoundationJobsTest extends JobsTestCase {
 				'[{"h":"idempotency_keys.prune","r":3600}]',
 				'[{"h":"checkout.reconcile_placements","r":300}]',
 				'[{"h":"webhook_receipts.prune","r":3600}]',
+				'[{"h":"notification.recover","r":300}]',
+				'[{"h":"notification.retention","r":86400}]',
 			),
 			array_column( $this->actions(), 'args' )
 		);

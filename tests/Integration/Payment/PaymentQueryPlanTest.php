@@ -209,6 +209,9 @@ final class PaymentQueryPlanTest extends PaymentTestCase {
 
 		$db->fetchRow( $read, ...$arguments );
 
+		// The method an order's messages name: the gateway of its first intent, by the intents' order key.
+		( new MysqlPaymentRepository( $db, $ids ) )->gatewayOf( $inserted->id );
+
 		// A refund's reads: of the order, its intent with its unreconciled rows, and what earlier refunds returned of its lines,
 		// its components and its shipping; then another refund the gateway answers with the first, whose duplicate reads the
 		// first document before it is refused. The line's uuid is the test's read.

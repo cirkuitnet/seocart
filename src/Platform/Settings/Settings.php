@@ -13,6 +13,7 @@ namespace SEOCart\Platform\Settings;
 
 use SEOCart\Checkout\Application\CheckoutSettings;
 use SEOCart\Inventory\Application\InventorySettings;
+use SEOCart\Notification\Application\NotificationSettings;
 use SEOCart\Payment\Application\RefundCapSettings;
 use SEOCart\Platform\Authorization\OptionGrantLedger;
 use SEOCart\Platform\Secrets\SecretKeys;
@@ -57,7 +58,8 @@ final class Settings {
 				SecretKeys::settings(),
 				RefundCapSettings::settings(),
 				InventorySettings::settings(),
-				CheckoutSettings::settings()
+				CheckoutSettings::settings(),
+				NotificationSettings::settings()
 			),
 			array(
 				OptionGrantLedger::GROUP => OptionGrantLedger::PURPOSE,

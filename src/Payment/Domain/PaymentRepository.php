@@ -224,4 +224,16 @@ interface PaymentRepository {
 	 * @return int How many.
 	 */
 	public function authorizedOlderThan( string $gatewayId, int $days ): int;
+
+	/**
+	 * Reads the gateway an order is paid through: its first intent's, by the intents' order key. One read, which locks nothing.
+	 *
+	 * For what an order's messages say of how it is paid.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param int $orderId The order's internal id.
+	 * @return string|null The gateway's id, or null for an order with no intent, which had nothing to pay.
+	 */
+	public function gatewayOf( int $orderId ): ?string;
 }

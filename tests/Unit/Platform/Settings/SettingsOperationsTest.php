@@ -12,6 +12,7 @@ declare( strict_types=1 );
 namespace SEOCart\Tests\Unit\Platform\Settings;
 
 use PHPUnit\Framework\TestCase;
+use SEOCart\Notification\Application\NotificationError;
 use SEOCart\Payment\Application\PaymentError;
 use SEOCart\Platform\Settings\SettingsError;
 use SEOCart\Platform\Settings\SettingsOperations;
@@ -86,7 +87,7 @@ final class SettingsOperationsTest extends TestCase {
 		$this->assertSame( array( SettingsError::StoredValueInvalid ), $get->errors() );
 		$this->assertSame( array( SettingsService::class, 'get' ), $get->service() );
 		$this->assertSame( 'Settings', $get->output()->name() );
-		$this->assertSame( array( 'base_currency', 'cross_zone_policy', 'tax_rounding_mode', 'order_agent_per_order', 'order_agent_per_day', 'multi_location_fulfilment', 'transfer_lead_days', 'transfer_warning_days', 'accounts' ), self::names( $get->output()->fields() ) );
+		$this->assertSame( array( 'base_currency', 'cross_zone_policy', 'tax_rounding_mode', 'order_agent_per_order', 'order_agent_per_day', 'multi_location_fulfilment', 'transfer_lead_days', 'transfer_warning_days', 'accounts', 'from_name', 'from_address', 'reply_to', 'staff_recipients', 'order_received_enabled', 'staff_new_order_enabled' ), self::names( $get->output()->fields() ) );
 	}
 
 	/**
@@ -105,11 +106,11 @@ final class SettingsOperationsTest extends TestCase {
 		$this->assertSame( 'seocart_manage_settings', $update->capability() );
 		$this->assertTrue( $update->annotations()->isDestructive(), 'A change overwrites the setting it replaces.' );
 		$this->assertTrue( $update->annotations()->toArray()['idempotent'] );
-		$this->assertSame( array( SettingsError::StoredValueInvalid, SupportError::UnknownCurrency, PaymentError::RefundCapInvalid ), $update->errors() );
+		$this->assertSame( array( SettingsError::StoredValueInvalid, SupportError::UnknownCurrency, PaymentError::RefundCapInvalid, NotificationError::InvalidAddress ), $update->errors() );
 		$this->assertSame( array( SettingsService::class, 'update' ), $update->service() );
-		$this->assertSame( array( 'base_currency', 'cross_zone_policy', 'tax_rounding_mode', 'order_agent_per_order', 'order_agent_per_day', 'multi_location_fulfilment', 'transfer_lead_days', 'transfer_warning_days', 'accounts' ), self::names( $update->input() ) );
+		$this->assertSame( array( 'base_currency', 'cross_zone_policy', 'tax_rounding_mode', 'order_agent_per_order', 'order_agent_per_day', 'multi_location_fulfilment', 'transfer_lead_days', 'transfer_warning_days', 'accounts', 'from_name', 'from_address', 'reply_to', 'staff_recipients', 'order_received_enabled', 'staff_new_order_enabled' ), self::names( $update->input() ) );
 		$this->assertSame( 'Settings', $update->output()->name(), 'A change answers with the same resource as a read.' );
-		$this->assertSame( array( 'base_currency', 'cross_zone_policy', 'tax_rounding_mode', 'order_agent_per_order', 'order_agent_per_day', 'multi_location_fulfilment', 'transfer_lead_days', 'transfer_warning_days', 'accounts' ), self::names( $update->output()->fields() ) );
+		$this->assertSame( array( 'base_currency', 'cross_zone_policy', 'tax_rounding_mode', 'order_agent_per_order', 'order_agent_per_day', 'multi_location_fulfilment', 'transfer_lead_days', 'transfer_warning_days', 'accounts', 'from_name', 'from_address', 'reply_to', 'staff_recipients', 'order_received_enabled', 'staff_new_order_enabled' ), self::names( $update->output()->fields() ) );
 	}
 
 	/**

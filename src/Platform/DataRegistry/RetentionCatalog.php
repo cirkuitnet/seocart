@@ -112,6 +112,10 @@ final class RetentionCatalog {
 			'rule'     => 'An order and its children, its payments, refunds and promotion usage are kept for the period, then anonymized, never deleted.',
 			'defaults' => array( 'all' => 'P7Y' ),
 		),
+		'notification_log' => array(
+			'rule'     => 'A message\'s record is deleted the period after it was decided.',
+			'defaults' => array( 'all' => 'P90D' ),
+		),
 	);
 
 	/**

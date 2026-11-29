@@ -31,6 +31,8 @@ use SEOCart\Inventory\Infrastructure\Migrations\AddLocations;
 use SEOCart\Inventory\Infrastructure\Migrations\CreateStockTablesMigration;
 use SEOCart\Inventory\Infrastructure\Migrations\RekeyStockByLocation;
 use SEOCart\Inventory\Infrastructure\Migrations\SeedDefaultLocation;
+use SEOCart\Notification\Infrastructure\Migrations\CreateNotificationLog;
+use SEOCart\Notification\Infrastructure\NotificationTables;
 use SEOCart\Order\Infrastructure\Migrations\AddFulfilmentLocation;
 use SEOCart\Order\Infrastructure\Migrations\AddMoneyReconciliation;
 use SEOCart\Order\Infrastructure\Migrations\AddOrderCustomerIndex;
@@ -128,6 +130,7 @@ final class OwnedData {
 			new Contribution( tables: RefundClaimTables::all(), migrations: array( new CreateRefundClaimTable(), new AddRefundClaimRequest(), new AddRefundClaimSettlement() ) ),
 			new Contribution( tables: array( PaymentTables::offlinePayments() ), migrations: array( new CreateOfflinePayments() ) ),
 			new Contribution( tables: CustomerTables::all(), migrations: array( new CreateCustomers() ) ),
+			new Contribution( tables: NotificationTables::all(), migrations: array( new CreateNotificationLog() ) ),
 		);
 	}
 }
