@@ -33,7 +33,7 @@ final class CreateNotificationLog implements SchemaMigration {
 	 *
 	 * @var string
 	 */
-	public const ID = '20261128_0001_notification_log';
+	public const ID = '20261129_0001_notification_log';
 
 	/**
 	 * Returns the id.

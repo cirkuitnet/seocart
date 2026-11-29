@@ -13,7 +13,7 @@ namespace SEOCart\Tests\Integration\Notification;
 
 use SEOCart\Notification\Infrastructure\Migrations\CreateNotificationLog;
 use SEOCart\Notification\Infrastructure\NotificationTables;
-use SEOCart\Order\Infrastructure\Migrations\CreateOrderFieldValues;
+use SEOCart\Order\Infrastructure\Migrations\AddOrderDisplayTotals;
 use SEOCart\Platform\Database\LockMode;
 use SEOCart\Platform\Database\LockService;
 use SEOCart\Platform\Database\Migration;
@@ -149,7 +149,7 @@ The DDL CreateNotificationLog sent on %s:
 		$migration = new CreateNotificationLog();
 
 		$this->assertMatchesRegularExpression( '/^\d{8}_0001_notification_log$/', $migration->id() );
-		$this->assertGreaterThan( CreateOrderFieldValues::ID, $migration->id(), 'The migration sorts after the latest one before it.' );
+		$this->assertGreaterThan( AddOrderDisplayTotals::ID, $migration->id(), 'The migration sorts after the latest one before it.' );
 		$this->assertFalse( $migration->canOperateHalfApplied(), 'An order accepted before the table exists would lose its messages.' );
 		$this->assertEquals( NotificationTables::all(), $migration->tables() );
 
