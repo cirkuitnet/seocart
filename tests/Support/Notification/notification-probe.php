@@ -1,9 +1,10 @@
 <?php
 /**
- * Queues a message, or runs one attempt of its send, in a process of its own, through the kernel's wiring, and reports how it ended
+ * Queues a message, runs one attempt of its send, or turns Safe Mode on, in a process of its own, through the kernel's wiring, and reports how it ended
  *
  * Usage: php tests/Support/Notification/notification-probe.php <result-file> queue <request>
  *        php tests/Support/Notification/notification-probe.php <result-file> send <request>
+ *        php tests/Support/Notification/notification-probe.php <result-file> safe-mode <request>
  *
  * The notification concurrency and crash tests start this script through
  * ChildProcessProbe::start(), so that a message is queued or sent on a connection of its own while
@@ -24,6 +25,8 @@
  *   closed, after the mail's headers were written to the request's `capture` file. The report
  *   names what handle() returned (`returned`) and the headers of every mail the mock recorded
  *   (`mails`).
+ * - `safe-mode`: Safe Mode is turned on by hand, through SafeMode::enter(), as `wp seocart
+ *   safe-mode on` does; the request is unused. The report says whether it is on (`on`).
  *
  * Any other failure is reported as `failure`.
  *
@@ -40,12 +43,14 @@ use SEOCart\Notification\Domain\MessageSubject;
 use SEOCart\Notification\Infrastructure\Jobs\SendMessage;
 use SEOCart\Platform\Database\Database;
 use SEOCart\Platform\Database\TransactionManager;
+use SEOCart\Platform\Kernel\SafeMode;
+use SEOCart\Platform\Kernel\SafeModeStatus;
 use SEOCart\Tests\Support\KernelContainer;
 
 // phpcs:disable WordPress.WP.AlternativeFunctions -- The probe writes its report, and a mail's headers, to the files its parent reads.
 
-if ( 'cli' !== PHP_SAPI || ! isset( $argv[1], $argv[2], $argv[3] ) || ! in_array( $argv[2], array( 'queue', 'send' ), true ) ) {
-	fwrite( STDERR, 'Usage: php tests/Support/Notification/notification-probe.php <result-file> <queue|send> <request>' . PHP_EOL );
+if ( 'cli' !== PHP_SAPI || ! isset( $argv[1], $argv[2], $argv[3] ) || ! in_array( $argv[2], array( 'queue', 'send', 'safe-mode' ), true ) ) {
+	fwrite( STDERR, 'Usage: php tests/Support/Notification/notification-probe.php <result-file> <queue|send|safe-mode> <request>' . PHP_EOL );
 
 	exit( 2 );
 }
@@ -118,6 +123,10 @@ try {
 				null
 			),
 		);
+	} elseif ( 'safe-mode' === $argv[2] ) {
+		$seocart_probe_kernel->get( SafeMode::class )->enter( SafeModeStatus::Manual );
+
+		$seocart_probe_outcome = array( 'on' => $seocart_probe_kernel->get( SafeMode::class )->isActive() );
 	} else {
 		reset_phpmailer_instance();
 

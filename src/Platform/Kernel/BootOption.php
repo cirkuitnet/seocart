@@ -23,7 +23,9 @@ defined( 'ABSPATH' ) || exit;
  * Owns one fact: how the boot record is read and changed safely. It is the plugin's only
  * autoloaded option, so once it exists reading it costs no query. It is read on first use, never
  * while the plugin boots: on a site where the option does not exist yet, reading it costs the one
- * query WordPress spends to learn that, and an idle request must not pay for it.
+ * query WordPress spends to learn that, and an idle request must not pay for it. readNow() reads
+ * past the request's record and every cache, for a caller that must see what another process
+ * wrote since: one query each time, and the request's record left as it was.
  *
  * Every write goes through mutate(), which is a compare-and-swap. It applies a change to the
  * record it read and sends one conditional statement: an UPDATE whose WHERE clause requires the
@@ -154,6 +156,29 @@ final class BootOption {
 	}
 
 	/**
+	 * Returns the current site's record as the database holds it now, past the request's record and every cache.
+	 *
+	 * For a caller that must see a change another process made since this request read the record,
+	 * such as Safe Mode beginning while a run of jobs is under way. It costs one query each call, and
+	 * changes nothing: read() keeps answering every other caller with the request's record, and the
+	 * option caches stay as they are. A record that cannot be decoded reads as absent, as it does
+	 * through read(), which reports it.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @return BootRecord The record; BootRecord::absent() when there is none or it is corrupt.
+	 */
+	public function readNow(): BootRecord {
+		try {
+			return BootRecord::fromJson( $this->stored() );
+		} catch ( \UnexpectedValueException $corrupt ) {
+			unset( $corrupt );
+
+			return BootRecord::absent();
+		}
+	}
+
+	/**
 	 * Changes the current site's record with a compare-and-swap, retrying a lost race.
 	 *
 	 * The change may run more than once, each time on the record as it then stands, so it must
@@ -279,15 +304,27 @@ final class BootOption {
 	 * @return BootRecord The record as stored now.
 	 */
 	private function reread(): BootRecord {
-		$site  = get_current_blog_id();
-		$value = $this->db->fetchValue( 'SELECT option_value FROM %i WHERE option_name = %s', $this->optionsTable(), self::NAME );
-		$json  = null === $value ? null : (string) $value;
+		$site = get_current_blog_id();
+		$json = $this->stored();
 
 		$this->refreshCaches( $json );
 
 		$this->records[ $site ] = $this->decode( $json, $site );
 
 		return $this->records[ $site ];
+	}
+
+	/**
+	 * Reads the current site's stored record from the database, past every cache.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @return string|null The stored text, or null when the row does not exist.
+	 */
+	private function stored(): ?string {
+		$value = $this->db->fetchValue( 'SELECT option_value FROM %i WHERE option_name = %s', $this->optionsTable(), self::NAME );
+
+		return null === $value ? null : (string) $value;
 	}
 
 	/**

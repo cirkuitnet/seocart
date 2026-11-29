@@ -46,7 +46,10 @@ defined( 'ABSPATH' ) || exit;
  * copied database cannot make the copy's address the recorded one.
  *
  * Its effect is on the services that reach outside, each of which is given isActive() as its
- * pause switch. Nothing here stops the storefront or the admin from rendering.
+ * pause switch, worked out from the record this request read. The mail transport is given
+ * isActiveNow(), which reads the record afresh at each send, so a run of jobs under way when Safe
+ * Mode begins hands no further mail over. Nothing here stops the storefront or the admin from
+ * rendering.
  *
  * @since 0.1.0
  */
@@ -153,6 +156,21 @@ final class SafeMode {
 	 */
 	public function isActive(): bool {
 		return SafeModeStatus::Off !== $this->status();
+	}
+
+	/**
+	 * Tells whether Safe Mode is on as the stored record says now, past the record this request read.
+	 *
+	 * The pause switch of a hand-over that a long run makes again and again and that must stop as
+	 * soon as another process turns Safe Mode on: a mail given to its transport. One query each
+	 * call; every other caller keeps isActive() and the request's record.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @return bool True for every status but Off.
+	 */
+	public function isActiveNow(): bool {
+		return SafeModeStatus::Off !== $this->decide( $this->bootOption->readNow() );
 	}
 
 	/**

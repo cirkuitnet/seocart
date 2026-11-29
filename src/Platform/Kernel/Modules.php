@@ -2076,8 +2076,8 @@ final class Modules {
 		$container->bind( MysqlMessageLog::class, static fn( Container $c ): MysqlMessageLog => new MysqlMessageLog( $c->get( Database::class ) ) );
 		$container->bind( Notifications::class, static fn( Container $c ): Notifications => new Notifications( $c->get( TransactionManager::class ), $c->get( MysqlMessageLog::class ), $c->get( JobQueue::class ), $c->get( IdGenerator::class ), $report ) );
 		$container->bind( MessageDecider::class, static fn( Container $c ): MessageDecider => new MessageDecider( MessageCatalogue::all(), $c->get( NotificationSettings::class ), $c->get( Notifications::class ), $report ) );
-		// The mailer answers paused while Safe Mode is on.
-		$container->bind( WpMailer::class, static fn( Container $c ): WpMailer => new WpMailer( $c->get( TransactionManager::class ), self::paused( $c ), $c->get( NotificationSettings::class ), $siteTitle ) );
+		// The mailer answers paused while Safe Mode is on, read afresh at each send, so a run under way when it begins sends nothing after it.
+		$container->bind( WpMailer::class, static fn( Container $c ): WpMailer => new WpMailer( $c->get( TransactionManager::class ), static fn(): bool => $c->get( SafeMode::class )->isActiveNow(), $c->get( NotificationSettings::class ), $siteTitle ) );
 		$container->bind( Mailer::class, static fn( Container $c ): Mailer => $c->get( WpMailer::class ) );
 		$container->bind(
 			OrderSummaries::class,

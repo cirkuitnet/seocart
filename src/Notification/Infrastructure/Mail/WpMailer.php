@@ -28,13 +28,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * Owns one fact: how a mail reaches the transport. Before anything: a send while a transaction is
  * open is refused, whatever mode the transaction guards are in, and a send while Safe Mode is on
- * answers `paused` without calling wp_mail(). Every recipient must pass is_email(). The HTML
- * body is the message, with `Content-Type: text/html; charset=UTF-8`; for this one call,
- * on `phpmailer_init`, PHPMailer is given the plain-text body as its AltBody, the message's
- * Message-ID, and waits no longer than TIMEOUT_CAP_SECONDS, never raised; a failure is read from
- * `wp_mail_failed`. Both hooks are removed, and everything they changed put back, whatever
- * happened, since WordPress keeps one PHPMailer for the whole request and does not reset its
- * Message-ID.
+ * answers `paused` without calling wp_mail(). Safe Mode is asked at each send, and the kernel's
+ * switch reads it afresh, so a run under way when it begins sends nothing after it. Every
+ * recipient must pass is_email(). The HTML body is the message, with `Content-Type: text/html;
+ * charset=UTF-8`; for this one call, on `phpmailer_init`, PHPMailer is given the plain-text body
+ * as its AltBody, the message's Message-ID, and waits no longer than TIMEOUT_CAP_SECONDS, never
+ * raised; a failure is read from `wp_mail_failed`. Both hooks are removed, and everything they
+ * changed put back, whatever happened, since WordPress keeps one PHPMailer for the whole request
+ * and does not reset its Message-ID.
  *
  * PHPMailer waits in two places, each 300 seconds by default: its Timeout bounds the connection
  * and each read, and the Timelimit of its SMTP session bounds the wait for each reply, so both are
@@ -120,7 +121,7 @@ final class WpMailer implements Mailer {
 	 * @since 0.2.0
 	 *
 	 * @param TransactionManager   $tx        Says whether a transaction is open.
-	 * @param \Closure             $paused    Tells whether the store is in Safe Mode.
+	 * @param \Closure             $paused    Tells whether the store is in Safe Mode, asked at each send.
 	 * @param NotificationSettings $settings  The sender and the reply-to address.
 	 * @param \Closure             $siteTitle Returns the site's title.
 	 *

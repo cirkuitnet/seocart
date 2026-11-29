@@ -88,15 +88,18 @@ final class NotificationBudgetTest extends NotificationTestCase {
 	/**
 	 * A send of each message, cold (a new process) and warm (the same process's second send of that message): its plugin statements in all.
 	 *
+	 * Each counts one read of the boot record, the mailer's Safe Mode, which it reads afresh at every
+	 * send so that a run under way stops sending as soon as Safe Mode begins.
+	 *
 	 * @since 0.2.0
 	 *
 	 * @var array<string, int>
 	 */
 	private const SEND = array(
-		'order_received cold'  => 11,
-		'order_received warm'  => 10,
-		'staff_new_order cold' => 13,
-		'staff_new_order warm' => 11,
+		'order_received cold'  => 12,
+		'order_received warm'  => 11,
+		'staff_new_order cold' => 14,
+		'staff_new_order warm' => 12,
 	);
 
 	/**
