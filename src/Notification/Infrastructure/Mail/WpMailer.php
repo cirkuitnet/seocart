@@ -40,12 +40,14 @@ defined( 'ABSPATH' ) || exit;
  * PHPMailer waits in two places, each 300 seconds by default: its Timeout bounds the connection
  * and each read, and the Timelimit of its SMTP session bounds the wait for each reply, so both are
  * capped, on the SMTP session PHPMailer is about to connect through (the one a plugin set, or the
- * one PHPMailer would create, created now). A wait of zero or less is capped as well, so no
- * setting takes a send past the cap; PHPMailer itself doubles the reply wait at the end of a
- * message's data. The callback is added at the last priority just before wp_mail() is called, so
- * it runs after every other `phpmailer_init` callback, whatever its priority: what it caps is the
- * mailer as every plugin left it. A plugin that answers `pre_wp_mail` itself, sending through its
- * own service, never reaches PHPMailer, and its own timeout applies.
+ * one PHPMailer would create, created now). WordPress loads PHPMailer's SMTP class with PHPMailer
+ * itself; where it is not loaded, PHPMailer cannot speak SMTP, and only the Timeout is capped. A
+ * wait of zero or less is capped as well, so no setting takes a send past the cap; PHPMailer
+ * itself doubles the reply wait at the end of a message's data. The callback is added at the last
+ * priority just before wp_mail() is called, so it runs after every other `phpmailer_init`
+ * callback, whatever its priority: what it caps is the mailer as every plugin left it. A plugin
+ * that answers `pre_wp_mail` itself, sending through its own service, never reaches PHPMailer, and
+ * its own timeout applies.
  *
  * `From` is written only when the store set an address, with its name or the site's title, and
  * `Reply-To` only when the store set one; otherwise WordPress's own sender and its `wp_mail_from`
@@ -187,11 +189,7 @@ final class WpMailer implements Mailer {
 			$phpmailer->MessageID = $mail->messageId;
 			$phpmailer->Timeout   = self::capped( $phpmailer->Timeout );
 
-			if ( $phpmailer instanceof PHPMailer ) {
-				if ( ! class_exists( SMTP::class, false ) ) {
-					require_once ABSPATH . 'wp-includes/PHPMailer/SMTP.php';
-				}
-
+			if ( $phpmailer instanceof PHPMailer && class_exists( SMTP::class ) ) {
 				$smtp                  = $phpmailer->getSMTPInstance();
 				$previous['Timelimit'] = $smtp->Timelimit;
 				$smtp->Timelimit       = self::capped( $smtp->Timelimit );
