@@ -19,7 +19,7 @@ use SEOCart\Tests\Unit\Support\PhpSource;
  * The money-arithmetic scan over src/Notification, with nothing allowed.
  *
  * Planted violation: in OrderSummaries::summary(), write the subtotal as
- * `$money( $order->subtotal->add( $order->shippingTotal ) )`: an arithmetic call.
+ * `$money( $display->subtotal->add( $display->shipping ) )`: an arithmetic call.
  *
  * @since 0.2.0
  */

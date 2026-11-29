@@ -28,7 +28,7 @@ final readonly class SummaryLine {
 	 * @param string $item     What was sold: the product's title and its variant's label, as the order keeps them.
 	 * @param string $detail   A further line about it, such as its SKU for staff; empty for none.
 	 * @param string $quantity How many, as text.
-	 * @param string $total    The line's total, as the order keeps it, written for the reader.
+	 * @param string $total    The line's figure, as the order's display shows it, written for the reader.
 	 */
 	public function __construct(
 		public string $item,

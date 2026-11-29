@@ -17,7 +17,6 @@ use SEOCart\Notification\Domain\SummaryBlock;
 use SEOCart\Notification\Domain\SummaryLine;
 use SEOCart\Notification\Domain\SummaryRow;
 use SEOCart\Order\Application\Orders;
-use SEOCart\Order\Domain\AmountBasis;
 use SEOCart\Order\Domain\OrderLineView;
 use SEOCart\Order\Domain\OrderRepository;
 use SEOCart\Order\Domain\OrderStatus;
@@ -25,6 +24,7 @@ use SEOCart\Platform\Localization\MoneyFormat;
 use SEOCart\Support\Address;
 use SEOCart\Support\Error\CodedException;
 use SEOCart\Support\Money;
+use SEOCart\Support\TaxDisplay;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -34,11 +34,12 @@ defined( 'ABSPATH' ) || exit;
  * Owns one fact: what a message says about its order. read() reads the order's status first, so
  * an order cancelled or failed before its message was sent is not mailed, then the order as it
  * keeps itself, its field values, how it is paid and, for staff, where it ships from. summary()
- * writes it: the number and the date, each line's title, variant label, quantity and total, the
- * totals the order keeps (discount and fees only when not zero), the tax as a row above the
- * total, or under it as the tax a total includes when every line's price was entered with tax,
- * the payment method's name, the addresses, and each field value as the order kept its label and
- * value. Every figure is one the order keeps, written by MoneyFormat: no figure is computed here.
+ * writes it: the number and the date, each line's title, variant label, quantity and the figure
+ * its display gives it, the rows the order's display holds (discount and fees only when not zero)
+ * in the layout its mode names, without tax the tax as a row above the total and with tax the
+ * tax the total includes in a sentence under it, the payment method's name, the addresses, and
+ * each field value as the order kept its label and value. Every figure is the display's, written
+ * by MoneyFormat: no figure is computed here, and no basis is chosen.
  * For staff the summary adds each line's SKU, the location the order ships from and the
  * customer's email address and phone number.
  *
@@ -166,33 +167,34 @@ final class OrderSummaries {
 			$rows[] = new SummaryRow( __( 'Ships from', 'seocart' ), $facts->location );
 		}
 
-		$gross  = self::enteredWithTax( $order->lines );
-		$totals = array( new SummaryRow( __( 'Subtotal', 'seocart' ), $money( $order->subtotal ) ) );
+		$display = $order->display;
+		$withTax = TaxDisplay::Incl === $display->mode;
+		$totals  = array( new SummaryRow( __( 'Subtotal', 'seocart' ), $money( $display->subtotal ) ) );
 
-		if ( ! $order->discountTotal->isZero() ) {
-			$totals[] = new SummaryRow( __( 'Discount', 'seocart' ), $money( $order->discountTotal ) );
+		if ( ! $display->discount->isZero() ) {
+			$totals[] = new SummaryRow( __( 'Discount', 'seocart' ), $money( $display->discount ) );
 		}
 
-		if ( ! $order->feeTotal->isZero() ) {
-			$totals[] = new SummaryRow( __( 'Fees', 'seocart' ), $money( $order->feeTotal ) );
+		$totals[] = new SummaryRow( __( 'Shipping', 'seocart' ), $money( $display->shipping ) );
+
+		if ( ! $display->fees->isZero() ) {
+			$totals[] = new SummaryRow( __( 'Fees', 'seocart' ), $money( $display->fees ) );
 		}
 
-		$totals[] = new SummaryRow( __( 'Shipping', 'seocart' ), $money( $order->shippingTotal ) );
-
-		if ( ! $gross ) {
-			$totals[] = new SummaryRow( __( 'Tax', 'seocart' ), $money( $order->taxTotal ) );
+		if ( ! $withTax ) {
+			$totals[] = new SummaryRow( __( 'Tax', 'seocart' ), $money( $display->tax ) );
 		}
 
-		$totals[] = new SummaryRow( __( 'Total', 'seocart' ), $money( $order->grandTotal ) );
+		$totals[] = new SummaryRow( __( 'Total', 'seocart' ), $money( $display->total ) );
 
 		return new Summary(
 			$rows,
-			array_map( static fn( OrderLineView $line ): SummaryLine => self::line( $line, $money( $line->lineTotal ), $forStaff ), $order->lines ),
+			array_map( static fn( OrderLineView $line ): SummaryLine => self::line( $line, $money( $line->display ), $forStaff ), $order->lines ),
 			$totals,
-			$gross ? sprintf(
+			$withTax ? sprintf(
 				/* translators: %s: The tax an order's total includes, such as $1.67. */
 				__( 'Includes %s tax', 'seocart' ),
-				$money( $order->taxTotal )
+				$money( $display->tax )
 			) : null,
 			$this->addresses( $facts, $forStaff ),
 			self::fields( $facts->fields )
@@ -200,25 +202,7 @@ final class OrderSummaries {
 	}
 
 	/**
-	 * Tells whether every line's price was entered with tax, so the total is written as including it.
-	 *
-	 * @since 0.2.0
-	 *
-	 * @param OrderLineView[] $lines The lines.
-	 * @return bool True when there is a line and every one is gross.
-	 */
-	private static function enteredWithTax( array $lines ): bool {
-		foreach ( $lines as $line ) {
-			if ( AmountBasis::Gross !== $line->unitAmountBasis ) {
-				return false;
-			}
-		}
-
-		return array() !== $lines;
-	}
-
-	/**
-	 * Writes one line: its title and variant, for staff its SKU, its quantity and its total.
+	 * Writes one line: its title and variant, for staff its SKU, its quantity and its figure.
 	 *
 	 * @since 0.2.0
 	 *

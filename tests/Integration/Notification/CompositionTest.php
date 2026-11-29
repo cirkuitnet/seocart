@@ -201,11 +201,11 @@ final class CompositionTest extends NotificationTestCase {
 	}
 
 	/**
-	 * Tests the tax by the order's price-entry basis: a row above the total for net lines, a sentence under it when every line was entered with tax.
+	 * Tests the tax by the mode the order recorded: a row above the total without tax, a sentence under it with tax.
 	 *
 	 * @since 0.2.0
 	 */
-	public function test_the_tax_is_a_row_for_net_lines_and_a_sentence_for_gross_ones(): void {
+	public function test_the_tax_is_a_row_without_tax_and_a_sentence_with_it(): void {
 		$order    = $this->placeCartA();
 		$composer = $this->kernel->get( OrderReceived::class );
 		$net      = $composer->draft( $order['id'], null )->write( 'en_US' )->summary;
@@ -214,7 +214,8 @@ final class CompositionTest extends NotificationTestCase {
 		$this->assertContains( 'Tax', array_column( $net->totals, 'label' ) );
 		$this->assertNull( $net->taxNote );
 
-		$this->db->execute( "UPDATE %i SET unit_amount_basis = 'gross' WHERE order_id = %d", $this->db->table( OrderTables::LINES ), $order['id'] );
+		$this->db->execute( "UPDATE %i SET tax_display_mode_snapshot = 'incl' WHERE id = %d", $this->db->table( OrderTables::ORDERS ), $order['id'] );
+		$this->db->execute( "UPDATE %i SET tax_display_mode = 'incl' WHERE order_id = %d", $this->db->table( OrderTables::TOTALS ), $order['id'] );
 
 		$gross = $composer->draft( $order['id'], null )->write( 'en_US' )->summary;
 
