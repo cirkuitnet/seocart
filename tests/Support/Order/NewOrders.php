@@ -20,6 +20,7 @@ use SEOCart\Order\Domain\NewTaxComponent;
 use SEOCart\Order\Domain\OrderChannel;
 use SEOCart\Order\Domain\TotalsSnapshot;
 use SEOCart\Pricing\Domain\AmountBasis as PriceBasis;
+use SEOCart\Pricing\Domain\Totals\Totals;
 use SEOCart\Support\Address;
 use SEOCart\Support\ConversionContext;
 use SEOCart\Support\Currency;
@@ -28,6 +29,7 @@ use SEOCart\Support\Locale;
 use SEOCart\Support\Money;
 use SEOCart\Support\TaxedMoney;
 use SEOCart\Tests\Support\Payment\RefundOrders;
+use SEOCart\Tests\Support\Pricing\TotalsOrders;
 
 /**
  * The order document of a two-line checkout, as the calculation would have produced it.
@@ -333,9 +335,10 @@ final class NewOrders {
 	/**
 	 * Builds the order of two lines a shopper in Germany buys in euros, priced by the calculation itself: 19.99 x 2 and 7.35 x 3, at 20 % tax, with 10 % off and shipping at 4.99 without tax.
 	 *
-	 * The prices are entered with tax or without it, as asked; the calculation's totals become the
-	 * document through the placement's own mapping (RefundOrders::priced()), so every figure is
-	 * the calculation's, and the mode recorded is the one the calculation derives.
+	 * The prices are entered with tax or without it, as asked; the calculation's totals
+	 * (tenPercentOff()) become the document through the placement's own mapping
+	 * (TotalsOrders::document()), so every figure is the calculation's, and the mode recorded is
+	 * the one the calculation derives.
 	 *
 	 * @since 0.2.0
 	 *
@@ -343,9 +346,22 @@ final class NewOrders {
 	 * @return NewOrder The document, in EUR for a USD store.
 	 */
 	public static function pricedTenPercentOff( bool $enteredWithTax ): NewOrder {
+		return TotalsOrders::document( self::tenPercentOff( $enteredWithTax ) );
+	}
+
+	/**
+	 * Prices the cart of pricedTenPercentOff(), with a 2 % fee on its lines after their discounts, taxed at 20 %, when asked: the calculation itself, which a test compares what an order stores with.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param bool $enteredWithTax Whether the lines' prices were entered with tax.
+	 * @param bool $serviceFee     Optional. Whether the fee is charged. Default false.
+	 * @return Totals The totals, in EUR for a USD store.
+	 */
+	public static function tenPercentOff( bool $enteredWithTax, bool $serviceFee = false ): Totals {
 		$basis = $enteredWithTax ? PriceBasis::Gross : PriceBasis::Net;
 
-		return RefundOrders::priced( array( RefundOrders::line( 'a', '19.99', 2, 'standard', $basis, 501 ), RefundOrders::line( 'b', '7.35', 3, 'standard', $basis, 502 ) ), tenPercentOff: true );
+		return RefundOrders::calculated( array( RefundOrders::line( 'a', '19.99', 2, 'standard', $basis, 501 ), RefundOrders::line( 'b', '7.35', 3, 'standard', $basis, 502 ) ), tenPercentOff: true, serviceFee: $serviceFee );
 	}
 
 	/**

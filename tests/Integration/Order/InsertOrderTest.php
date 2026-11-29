@@ -22,9 +22,12 @@ use SEOCart\Platform\Authorization\Actor;
 use SEOCart\Platform\Database\Exception\DuplicateKey;
 use SEOCart\Platform\Events\Outbox;
 use SEOCart\Platform\Events\OutboxTable;
+use SEOCart\Pricing\Domain\Totals\TotalsLine;
+use SEOCart\Support\Money;
 use SEOCart\Tests\Support\Doubles\SequentialIdGenerator;
 use SEOCart\Tests\Support\Order\NewOrders;
 use SEOCart\Tests\Support\Order\OrderTestCase;
+use SEOCart\Tests\Support\Pricing\TotalsOrders;
 
 /**
  * An order is written whole, from its document, in the caller's transaction, in fourteen statements.
@@ -40,7 +43,11 @@ use SEOCart\Tests\Support\Order\OrderTestCase;
  * - in OrderDocument::snapshot(), record `taxDisplayMode: null`: both mode columns of a placed
  *   order are NULL;
  * - in OrderTables::totalColumns(), leave out `fee_total_gross_minor`: the order's insert names a
- *   column its table lacks.
+ *   column its table lacks;
+ * - in OrderDocument::snapshot(), copy the base shipping row without tax into the base shipping
+ *   row with tax, or the fee or discount row with tax into its base twin; in OrderDocument::line(),
+ *   copy a line's net before its discounts into its figure with tax: the order stores a figure
+ *   the calculation did not produce.
  *
  * @since 0.1.0
  */
@@ -193,6 +200,56 @@ final class InsertOrderTest extends OrderTestCase {
 				array_map( static fn( $line ): array => array( (string) $line->lineSubtotalNet->minorUnits(), (string) $line->lineSubtotalGross->minorUnits() ), $document->lines ),
 				array_map( 'array_values', $lines ),
 				"Each line of the {$mode} order records itself before its discounts, without tax and with it."
+			);
+		}
+	}
+
+	/**
+	 * Tests that an order placed in another currency than the base stores the calculation's own figures with tax, in both currencies, on its row, its totals snapshot and its lines, its base rows with tax adding up to its base total.
+	 *
+	 * The test above compares the stored figures with the document the placement mapped, which a
+	 * figure copied from the wrong member would agree with; here each is compared with the
+	 * calculation's own. The cart is the euro cart of a dollar store, with a discount, shipping and
+	 * a fee, all taxed, so no two of its rows share a figure: a copy from the wrong one cannot agree.
+	 *
+	 * @since 0.2.0
+	 */
+	public function test_a_placed_order_stores_the_calculations_figures_with_tax_in_both_currencies(): void {
+		$columns = 'subtotal_gross_minor, discount_total_gross_minor, shipping_total_gross_minor, fee_total_gross_minor, base_subtotal_gross_minor, base_discount_total_gross_minor, base_shipping_total_gross_minor, base_fee_total_gross_minor, grand_total_minor, base_grand_total_minor';
+
+		foreach ( array( false, true ) as $enteredWithTax ) {
+			$totals   = NewOrders::tenPercentOff( $enteredWithTax, serviceFee: true );
+			$summary  = $totals->summary;
+			$rows     = array( $summary->subtotalGross, $summary->discountTotalGross, $summary->shippingTotalGross, $summary->feeTotalGross, $summary->baseSubtotalGross, $summary->baseDiscountTotalGross, $summary->baseShippingTotalGross, $summary->baseFeeTotalGross );
+			$nets     = array( $summary->subtotal, $summary->discountTotal, $summary->shippingTotal, $summary->feeTotal, $summary->baseSubtotal, $summary->baseDiscountTotal, $summary->baseShippingTotal, $summary->baseFeeTotal );
+			$priced   = $enteredWithTax ? 'gross-priced' : 'net-priced';
+			$inserted = $this->place( TotalsOrders::document( $totals ) );
+			$expected = array_map( static fn( Money $amount ): string => (string) $amount->minorUnits(), array_merge( $rows, array( $summary->grand, $summary->baseGrand ) ) );
+
+			$this->assertCount( 16, array_unique( array_map( static fn( Money $amount ): int => abs( $amount->minorUnits() ), array_merge( $rows, $nets ) ) ), "No two of the {$priced} calculation's rows, with tax or without, in either currency, share a figure." );
+
+			$stored = array(
+				'row'             => $this->db->fetchRow( 'SELECT ' . $columns . ' FROM %i WHERE id = %d', $this->table( OrderTables::ORDERS ), $inserted->id ),
+				'totals snapshot' => $this->db->fetchRow( 'SELECT ' . $columns . ' FROM %i WHERE order_id = %d', $this->table( OrderTables::TOTALS ), $inserted->id ),
+			);
+
+			foreach ( $stored as $where => $figures ) {
+				$figures = array_values( (array) $figures );
+
+				$this->assertSame( $expected, $figures, "The {$priced} order's {$where} stores the calculation's own rows with tax, in its currency and in the base, and its totals." );
+
+				list( $subtotal, $discount, $shipping, $fees, $baseSubtotal, $baseDiscount, $baseShipping, $baseFees, $grand, $baseGrand ) = array_map( 'intval', $figures );
+
+				$this->assertLessThanOrEqual( 0, $discount, "The {$priced} order's {$where} stores its discount with tax as zero or less." );
+				$this->assertLessThanOrEqual( 0, $baseDiscount, "The {$priced} order's {$where} stores its base discount with tax as zero or less." );
+				$this->assertSame( $grand, $subtotal + $discount + $shipping + $fees, "The {$priced} order's {$where} rows with tax add up to its total." );
+				$this->assertSame( $baseGrand, $baseSubtotal + $baseDiscount + $baseShipping + $baseFees, "The {$priced} order's {$where} base rows with tax add up to its base total." );
+			}
+
+			$this->assertSame(
+				array_map( static fn( TotalsLine $line ): array => array( (string) $line->beforeDiscounts->net()->minorUnits(), (string) $line->beforeDiscounts->gross()->minorUnits() ), $totals->lines ),
+				array_map( 'array_values', $this->db->fetchAll( 'SELECT line_subtotal_net_minor, line_subtotal_gross_minor FROM %i WHERE order_id = %d ORDER BY sort_order', $this->table( OrderTables::LINES ), $inserted->id ) ),
+				"Each line of the {$priced} order stores the calculation's own figures before its discounts, without tax and with it."
 			);
 		}
 	}

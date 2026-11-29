@@ -12,11 +12,15 @@ declare( strict_types=1 );
 namespace SEOCart\Tests\Support\Payment;
 
 use SEOCart\Order\Domain\NewOrder;
+use SEOCart\Pricing\Domain\AdjustmentBase;
 use SEOCart\Pricing\Domain\AmountBasis;
+use SEOCart\Pricing\Domain\FeeDefinition;
 use SEOCart\Pricing\Domain\InputLine;
 use SEOCart\Pricing\Domain\PromotionEffect;
 use SEOCart\Pricing\Domain\PromotionFacts;
 use SEOCart\Pricing\Domain\Quote\TaxRateComponent;
+use SEOCart\Pricing\Domain\Taxability;
+use SEOCart\Pricing\Domain\Totals\Totals;
 use SEOCart\Support\Address;
 use SEOCart\Support\ConversionContext;
 use SEOCart\Support\Currency;
@@ -31,7 +35,7 @@ use SEOCart\Tests\Support\Pricing\TotalsOrders;
  *
  * Owns one fact: the shapes of order a refund is tested on, each figure the engine's: lines taxed
  * by one rate, by two that add up, by one that compounds on another, or by none; a customer exempt
- * from tax; shipping, taxed or not, and free shipping, which takes it off again. The rate is
+ * from tax; shipping, taxed or not, and free shipping, which takes it off again; a fee, taxed. The rate is
  * 1 USD = 0.91230 EUR, version 1, so every base figure is a conversion the order stores and a
  * refund only shares out.
  *
@@ -66,6 +70,25 @@ final class RefundOrders {
 	 * @phpstan-param list<InputLine> $lines
 	 */
 	public static function priced( array $lines, ?string $shippingClass = 'standard', bool $freeShipping = false, bool $exempt = false, bool $tenPercentOff = false ): NewOrder {
+		return TotalsOrders::document( self::calculated( $lines, $shippingClass, $freeShipping, $exempt, $tenPercentOff ) );
+	}
+
+	/**
+	 * Prices some lines in EUR at the version-1 rate, shipped to Germany: the totals priced() maps onto an order.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param InputLine[] $lines         The lines, priced in EUR.
+	 * @param string|null $shippingClass Optional. The tax class of a 4.99 net shipping rate; null for no shipping. Default 'standard'.
+	 * @param bool        $freeShipping  Optional. Whether a promotion makes the shipping free. Default false.
+	 * @param bool        $exempt        Optional. Whether the customer is exempt from tax. Default false.
+	 * @param bool        $tenPercentOff Optional. Whether a promotion takes ten percent off the lines. Default false.
+	 * @param bool        $serviceFee    Optional. Whether a 2 % fee, taxed at the standard rate, is charged on the lines after their discounts. Default false.
+	 * @return Totals The totals.
+	 *
+	 * @phpstan-param list<InputLine> $lines
+	 */
+	public static function calculated( array $lines, ?string $shippingClass = 'standard', bool $freeShipping = false, bool $exempt = false, bool $tenPercentOff = false, bool $serviceFee = false ): Totals {
 		$promotions = array();
 
 		if ( $tenPercentOff ) {
@@ -76,12 +99,13 @@ final class RefundOrders {
 			$promotions[] = new PromotionFacts( 2, '01928c3e-0000-7000-8000-0000000000a2', 'FREESHIP', PromotionEffect::freeShipping(), 2 );
 		}
 
-		// With no shipping, no destination: the engine charges no shipping for a cart that has none yet.
-		$input  = Inputs::input( $lines, 'EUR', null === $shippingClass ? null : new Address( 'DE' ), $promotions, array(), null === $shippingClass ? null : self::SHIPPING, CrossZonePolicy::FixedGross, exempt: $exempt, context: self::context() );
-		$rates  = null === $shippingClass ? array() : array( Inputs::shippingRate( self::SHIPPING, '4.99', AmountBasis::Net, $shippingClass, 'EUR' ) );
-		$totals = Inputs::calculate( $input, $rates, Inputs::taxQuote( self::rates() ) );
+		$fees = $serviceFee ? array( new FeeDefinition( 'service', Percentage::fromString( '2' ), AdjustmentBase::SubtotalAfterDiscounts, Taxability::taxable( 'standard' ) ) ) : array();
 
-		return TotalsOrders::document( $totals );
+		// With no shipping, no destination: the engine charges no shipping for a cart that has none yet.
+		$input = Inputs::input( $lines, 'EUR', null === $shippingClass ? null : new Address( 'DE' ), $promotions, $fees, null === $shippingClass ? null : self::SHIPPING, CrossZonePolicy::FixedGross, exempt: $exempt, context: self::context() );
+		$rates = null === $shippingClass ? array() : array( Inputs::shippingRate( self::SHIPPING, '4.99', AmountBasis::Net, $shippingClass, 'EUR' ) );
+
+		return Inputs::calculate( $input, $rates, Inputs::taxQuote( self::rates() ) );
 	}
 
 	/**
