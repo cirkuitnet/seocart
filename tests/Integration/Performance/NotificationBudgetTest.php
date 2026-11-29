@@ -16,6 +16,7 @@ use SEOCart\Notification\Application\MessageDecider;
 use SEOCart\Notification\Application\Notifications;
 use SEOCart\Notification\Domain\MessageSubject;
 use SEOCart\Notification\Infrastructure\Jobs\SendMessage;
+use SEOCart\Platform\Jobs\JobQueue;
 use SEOCart\Tests\Support\Jobs\PluginActions;
 use SEOCart\Tests\Support\Notification\NotificationTestCase;
 
@@ -104,6 +105,8 @@ final class NotificationBudgetTest extends NotificationTestCase {
 	 * @since 0.2.0
 	 */
 	public function test_a_decision_costs_the_settings_once_and_one_insert_per_message(): void {
+		self::ensureJobGroup();
+
 		$first  = $this->placeCartA( 'attempt-1' );
 		$second = $this->placeCartA( 'attempt-2' );
 		$cold   = $this->storedPlacement( $first['uuid'] );
@@ -304,5 +307,24 @@ final class NotificationBudgetTest extends NotificationTestCase {
 		}
 
 		return implode( "\n", $lines ) . "\n";
+	}
+
+	/**
+	 * Creates the plugin's job group when the site has none yet, as the first job a site ever queues does, so a decision is measured on a store that has queued a job before.
+	 *
+	 * Whether an earlier test left the group in place depends on the order the suite runs in; the
+	 * pin does not.
+	 *
+	 * @since 0.2.0
+	 */
+	private static function ensureJobGroup(): void {
+		global $wpdb;
+
+		$table = $wpdb->prefix . 'actionscheduler_groups';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the test plants the job library's own group row.
+		if ( null === $wpdb->get_var( $wpdb->prepare( 'SELECT group_id FROM %i WHERE slug = %s', $table, JobQueue::GROUP ) ) ) {
+			$wpdb->insert( $table, array( 'slug' => JobQueue::GROUP ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the same.
+		}
 	}
 }

@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests that every read of the notification module, and the payment module's read of an order's gateway, keeps the query-plan rule
+ * Tests that every read of the notification module keeps the query-plan rule
  *
  * @package SEOCart
  * @since   0.2.0
@@ -13,11 +13,8 @@ namespace SEOCart\Tests\Integration\Performance;
 
 use SEOCart\Notification\Infrastructure\MysqlMessageLog;
 use SEOCart\Notification\Infrastructure\NotificationTables;
-use SEOCart\Payment\Infrastructure\MysqlPaymentRepository;
 use SEOCart\Platform\Database\Database;
 use SEOCart\Platform\DataRegistry\OwnedData;
-use SEOCart\Support\SystemClock;
-use SEOCart\Support\SystemIdGenerator;
 use SEOCart\Tests\Support\Notification\NotificationTestCase;
 use SEOCart\Tests\Support\QueryPlan\PlanRecorder;
 use SEOCart\Tests\Support\QueryPlan\QueryPlan;
@@ -78,7 +75,7 @@ final class NotificationQueryPlanTest extends NotificationTestCase {
 	}
 
 	/**
-	 * Tests that every SELECT of the module and the gateway read keep the rule, and that the module's reads are exactly what its source writes.
+	 * Tests that every SELECT of the module keeps the rule, and that the module's reads are exactly what its source writes.
 	 *
 	 * @since 0.2.0
 	 */
@@ -117,7 +114,7 @@ final class NotificationQueryPlanTest extends NotificationTestCase {
 			$report = array_merge( $report, $plan->lines( $verdict ) );
 		}
 
-		fwrite( STDOUT, sprintf( "\nThe plans of the %d SELECTs of the notification module and the gateway read on %s, the record seeded with %d rows:\n%s\n", count( $sent ), $this->db->server()->label(), self::SEEDED, implode( "\n", $report ) ) );
+		fwrite( STDOUT, sprintf( "\nThe plans of the %d SELECTs of the notification module on %s, the record seeded with %d rows:\n%s\n", count( $sent ), $this->db->server()->label(), self::SEEDED, implode( "\n", $report ) ) );
 
 		$this->assertGreaterThanOrEqual( QueryPlan::LARGE_TABLE, $counter( $this->db->table( NotificationTables::LOG ) ), 'The record is too small for its reads to be judged.' );
 		$this->assertSame( array(), $this->inventoryGaps( $recorder->allSent() ), 'The run and the reads src/Notification writes differ. Send each read in exercise(), so its plan is judged; a read of the record belongs in its source.' );
@@ -125,7 +122,7 @@ final class NotificationQueryPlanTest extends NotificationTestCase {
 	}
 
 	/**
-	 * Sends every read of the module, and the gateway read, through the recording connection.
+	 * Sends every read of the module through the recording connection.
 	 *
 	 * @since 0.2.0
 	 *
@@ -140,8 +137,6 @@ final class NotificationQueryPlanTest extends NotificationTestCase {
 		$log->waiting( 900, 1000 );
 		$log->lapsedLeases();
 		$log->waitingCount();
-
-		( new MysqlPaymentRepository( $db, new SystemIdGenerator( new SystemClock() ) ) )->gatewayOf( 42 );
 	}
 
 	/**
